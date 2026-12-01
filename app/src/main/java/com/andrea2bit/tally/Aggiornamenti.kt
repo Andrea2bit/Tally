@@ -15,35 +15,50 @@ import java.net.URL
 
 data class Aggiornamento(val versione: String, val numero: Int, val url: String)
 
+sealed class Esito {
+    data class Disponibile(val aggiornamento: Aggiornamento) : Esito()
+    data object Aggiornato : Esito()
+    data object InPreparazione : Esito()
+    data object Errore : Esito()
+}
+
 /** Controlla le Release del repository GitHub e installa la versione più recente. */
 object Aggiornamenti {
     val attivi: Boolean get() = BuildConfig.AGGIORNAMENTI_INTERNI && BuildConfig.GITHUB_REPO.isNotBlank()
 
-    suspend fun controlla(): Aggiornamento? = withContext(Dispatchers.IO) {
-        if (!attivi) return@withContext null
+    suspend fun controlla(): Esito = withContext(Dispatchers.IO) {
+        if (!attivi) return@withContext Esito.Aggiornato
         try {
-            val conn = URL("https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest")
+            // Il parametro "t" e no-cache evitano risposte vecchie dalla cache di GitHub
+            val conn = URL("https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest?t=${System.currentTimeMillis()}")
                 .openConnection() as HttpURLConnection
             conn.connectTimeout = 10_000
             conn.readTimeout = 10_000
+            conn.useCaches = false
+            conn.setRequestProperty("Cache-Control", "no-cache")
             conn.setRequestProperty("Accept", "application/vnd.github+json")
             conn.setRequestProperty("User-Agent", "Tally/${BuildConfig.VERSION_NAME} (Android)")
             val testo = try {
-                if (conn.responseCode != 200) return@withContext null
-                conn.inputStream.bufferedReader().use { it.readText() }
+                when (conn.responseCode) {
+                    200 -> conn.inputStream.bufferedReader().use { it.readText() }
+                    404 -> return@withContext Esito.Aggiornato   // nessuna Release pubblicata
+                    else -> return@withContext Esito.Errore       // es. troppe richieste
+                }
             } finally {
                 conn.disconnect()
             }
             val o = JSONObject(testo)
             val tag = o.optString("tag_name")                 // es. "v1.57"
-            val numero = tag.substringAfterLast(".").toIntOrNull() ?: return@withContext null
-            if (numero <= BuildConfig.NUMERO_BUILD) return@withContext null
-            val allegati = o.optJSONArray("assets") ?: return@withContext null
-            val apk = (0 until allegati.length()).map { allegati.getJSONObject(it) }
-                .firstOrNull { it.optString("name").endsWith(".apk") } ?: return@withContext null
-            Aggiornamento(tag.removePrefix("v"), numero, apk.getString("browser_download_url"))
+            val numero = tag.substringAfterLast(".").toIntOrNull() ?: return@withContext Esito.Errore
+            if (numero <= BuildConfig.NUMERO_BUILD) return@withContext Esito.Aggiornato
+            val allegati = o.optJSONArray("assets")
+            val apk = allegati?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+                ?.firstOrNull { it.optString("name").endsWith(".apk") }
+                // La Release c'è ma l'APK non è ancora stato caricato
+                ?: return@withContext Esito.InPreparazione
+            Esito.Disponibile(Aggiornamento(tag.removePrefix("v"), numero, apk.getString("browser_download_url")))
         } catch (e: Exception) {
-            null
+            Esito.Errore
         }
     }
 

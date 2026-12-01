@@ -144,6 +144,8 @@ fun SchermataPrincipale(archivio: Archivio) {
     var mostraCaffe by remember { mutableStateOf(false) }
     var mostraInfo by remember { mutableStateOf(false) }
     var aggiornamento by remember { mutableStateOf<Aggiornamento?>(null) }
+    var controllando by remember { mutableStateOf(false) }
+    var esitoControllo by remember { mutableStateOf<Esito?>(null) }
 
     fun salvaTutto() = archivio.salva(titoli.toList())
 
@@ -173,7 +175,10 @@ fun SchermataPrincipale(archivio: Archivio) {
     }
 
     // Controllo degli aggiornamenti all'avvio
-    LaunchedEffect(Unit) { aggiornamento = Aggiornamenti.controlla() }
+    LaunchedEffect(Unit) {
+        val esito = Aggiornamenti.controlla()
+        if (esito is Esito.Disponibile) aggiornamento = esito.aggiornamento
+    }
 
     val ordineAttuale = if (scheda == 0) ordineCompletati else ordineWishlist
     val q = normalizza(query)
@@ -235,9 +240,11 @@ fun SchermataPrincipale(archivio: Archivio) {
                                 onClick = {
                                     menuAperto = false
                                     scope.launch {
-                                        val trovato = Aggiornamenti.controlla()
-                                        if (trovato != null) aggiornamento = trovato
-                                        else snackbar.showSnackbar("Hai già l’ultima versione di Tally.")
+                                        controllando = true
+                                        val esito = Aggiornamenti.controlla()
+                                        controllando = false
+                                        if (esito is Esito.Disponibile) aggiornamento = esito.aggiornamento
+                                        else esitoControllo = esito
                                     }
                                 }
                             )
@@ -412,6 +419,43 @@ fun SchermataPrincipale(archivio: Archivio) {
 
     aggiornamento?.let { agg ->
         DialogoAggiornamento(agg, snackbar) { aggiornamento = null }
+    }
+
+    if (controllando) {
+        AlertDialog(
+            onDismissRequest = {},
+            containerColor = colori.surface,
+            title = { Text("Controllo degli aggiornamenti…") },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
+                    Spacer(Modifier.width(16.dp))
+                    Text("Un attimo, sto chiedendo a GitHub se c’è una versione nuova.")
+                }
+            },
+            confirmButton = {}
+        )
+    }
+
+    esitoControllo?.let { esito ->
+        val (titolo, testo) = when (esito) {
+            Esito.InPreparazione ->
+                "Nuova versione in arrivo" to "Una nuova versione di Tally è in preparazione. Riprova tra qualche minuto."
+            Esito.Errore ->
+                "Controllo non riuscito" to "Non riesco a contattare GitHub. Controlla la connessione e riprova più tardi."
+            else ->
+                "Hai già la versione più recente di Tally" to
+                    "Stai usando Tally ${BuildConfig.VERSION_NAME}. Quando ne uscirà una nuova, Tally te lo dirà all’avvio."
+        }
+        AlertDialog(
+            onDismissRequest = { esitoControllo = null },
+            containerColor = colori.surface,
+            title = { Text(titolo) },
+            text = { Text(testo) },
+            confirmButton = {
+                Button(onClick = { esitoControllo = null }) { Text("OK", fontWeight = FontWeight.Bold) }
+            }
+        )
     }
 
     if (mostraCaffe) {
