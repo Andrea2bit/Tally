@@ -189,14 +189,15 @@ fun SchermataPrincipale(archivio: Archivio) {
         containerColor = colori.surface,
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            FloatingActionButton(
                 onClick = { modulo = StatoModulo(null, false) },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Aggiungi", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
-                shape = RoundedCornerShape(18.dp),
+                shape = CircleShape,
                 containerColor = colori.primary,
-                contentColor = colori.onPrimary
-            )
+                contentColor = colori.onPrimary,
+                modifier = Modifier.size(60.dp)
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = "Aggiungi un titolo", modifier = Modifier.size(28.dp))
+            }
         }
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
@@ -224,12 +225,10 @@ fun SchermataPrincipale(archivio: Archivio) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "Altre opzioni", tint = colori.onSurfaceVariant)
                     }
                     DropdownMenu(expanded = menuAperto, onDismissRequest = { menuAperto = false }) {
-                        if (BuildConfig.PAYPAL_ME.isNotBlank()) {
-                            DropdownMenuItem(
-                                text = { Text("Offrimi un caffè") },
-                                onClick = { menuAperto = false; mostraCaffe = true }
-                            )
-                        }
+                        DropdownMenuItem(
+                            text = { Text("Informazioni") },
+                            onClick = { menuAperto = false; mostraInfo = true }
+                        )
                         if (Aggiornamenti.attivi) {
                             DropdownMenuItem(
                                 text = { Text("Controlla aggiornamenti") },
@@ -243,10 +242,12 @@ fun SchermataPrincipale(archivio: Archivio) {
                                 }
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text("Informazioni") },
-                            onClick = { menuAperto = false; mostraInfo = true }
-                        )
+                        if (BuildConfig.PAYPAL_ME.isNotBlank()) {
+                            DropdownMenuItem(
+                                text = { Text("Offrimi un caffè") },
+                                onClick = { menuAperto = false; mostraCaffe = true }
+                            )
+                        }
                     }
                 }
             }
