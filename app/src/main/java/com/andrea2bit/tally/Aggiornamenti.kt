@@ -7,7 +7,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import org.json.JSONArray
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -26,40 +26,101 @@ sealed class Esito {
 object Aggiornamenti {
     val attivi: Boolean get() = BuildConfig.AGGIORNAMENTI_INTERNI && BuildConfig.GITHUB_REPO.isNotBlank()
 
+    private val repo get() = BuildConfig.GITHUB_REPO
+    private data class Versione(val tag: String, val numero: Int, val url: String?)
+
+    /**
+     * Cerca la versione più recente in due modi indipendenti e tiene la più alta:
+     * la pagina "releases/latest" del sito di GitHub (sempre aggiornata) e l'elenco
+     * delle Release dalle API. Così non basta un dato vecchio per perdere l'aggiornamento.
+     */
     suspend fun controlla(): Esito = withContext(Dispatchers.IO) {
         if (!attivi) return@withContext Esito.Aggiornato
-        try {
-            // Il parametro "t" e no-cache evitano risposte vecchie dalla cache di GitHub
-            val conn = URL("https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest?t=${System.currentTimeMillis()}")
-                .openConnection() as HttpURLConnection
-            conn.connectTimeout = 10_000
-            conn.readTimeout = 10_000
-            conn.useCaches = false
-            conn.setRequestProperty("Cache-Control", "no-cache")
-            conn.setRequestProperty("Accept", "application/vnd.github+json")
-            conn.setRequestProperty("User-Agent", "Tally/${BuildConfig.VERSION_NAME} (Android)")
-            val testo = try {
-                when (conn.responseCode) {
-                    200 -> conn.inputStream.bufferedReader().use { it.readText() }
-                    404 -> return@withContext Esito.Aggiornato   // nessuna Release pubblicata
-                    else -> return@withContext Esito.Errore       // es. troppe richieste
+        val trovate = listOfNotNull(
+            try { ultimaDalSito() } catch (e: Exception) { null },
+            try { ultimaDalleApi() } catch (e: Exception) { null }
+        )
+        if (trovate.isEmpty()) return@withContext Esito.Errore
+        val ultima = trovate.maxBy { it.numero }
+        if (ultima.numero <= BuildConfig.NUMERO_BUILD) return@withContext Esito.Aggiornato
+
+        // Prima di proporla, controlla che l'APK sia davvero scaricabile
+        val url = trovate.filter { it.numero == ultima.numero }.firstNotNullOfOrNull { it.url } ?: urlApk(ultima.tag)
+        if (!scaricabile(url)) return@withContext Esito.InPreparazione
+        Esito.Disponibile(Aggiornamento(ultima.tag.removePrefix("v"), ultima.numero, url))
+    }
+
+    private fun apri(indirizzo: String): HttpURLConnection =
+        (URL(indirizzo).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            useCaches = false
+            setRequestProperty("Cache-Control", "no-cache")
+            setRequestProperty("User-Agent", "Tally/${BuildConfig.VERSION_NAME} (Android)")
+        }
+
+    /** github.com/…/releases/latest rimanda alla pagina della Release più recente: da lì si legge il tag. */
+    private fun ultimaDalSito(): Versione? {
+        var indirizzo = "https://github.com/$repo/releases/latest"
+        repeat(4) {   // segue anche il rinvio se il repository è stato rinominato
+            val conn = apri(indirizzo)
+            conn.instanceFollowRedirects = false
+            try {
+                if (conn.responseCode !in 300..399) return null
+                val dest = conn.getHeaderField("Location") ?: return null
+                if (dest.contains("/releases/tag/")) {
+                    val tag = dest.substringAfter("/releases/tag/").substringBefore("?").trimEnd('/')
+                    val numero = tag.substringAfterLast(".").toIntOrNull() ?: return null
+                    return Versione(tag, numero, null)
                 }
+                indirizzo = if (dest.startsWith("http")) dest else "https://github.com$dest"
             } finally {
                 conn.disconnect()
             }
-            val o = JSONObject(testo)
-            val tag = o.optString("tag_name")                 // es. "v1.57"
-            val numero = tag.substringAfterLast(".").toIntOrNull() ?: return@withContext Esito.Errore
-            if (numero <= BuildConfig.NUMERO_BUILD) return@withContext Esito.Aggiornato
-            val allegati = o.optJSONArray("assets")
-            val apk = allegati?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
-                ?.firstOrNull { it.optString("name").endsWith(".apk") }
-                // La Release c'è ma l'APK non è ancora stato caricato
-                ?: return@withContext Esito.InPreparazione
-            Esito.Disponibile(Aggiornamento(tag.removePrefix("v"), numero, apk.getString("browser_download_url")))
-        } catch (e: Exception) {
-            Esito.Errore
         }
+        return null
+    }
+
+    /** Elenco delle Release dalle API di GitHub: prende la più alta che ha un APK. */
+    private fun ultimaDalleApi(): Versione? {
+        val conn = apri("https://api.github.com/repos/$repo/releases?per_page=10&t=${System.currentTimeMillis()}")
+        conn.setRequestProperty("Accept", "application/vnd.github+json")
+        val testo = try {
+            if (conn.responseCode != 200) return null
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+        val elenco = JSONArray(testo)
+        return (0 until elenco.length()).map { elenco.getJSONObject(it) }
+            .filter { !it.optBoolean("draft") && !it.optBoolean("prerelease") }
+            .mapNotNull { r ->
+                val tag = r.optString("tag_name")
+                val numero = tag.substringAfterLast(".").toIntOrNull() ?: return@mapNotNull null
+                val allegati = r.optJSONArray("assets")
+                val apk = allegati?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+                    ?.firstOrNull { it.optString("name").endsWith(".apk") }
+                Versione(tag, numero, apk?.optString("browser_download_url"))
+            }
+            .maxByOrNull { it.numero }
+    }
+
+    /** Il workflow chiama sempre l'APK "Tally-<versione>.apk". */
+    private fun urlApk(tag: String) =
+        "https://github.com/$repo/releases/download/$tag/Tally-${tag.removePrefix("v")}.apk"
+
+    /** Chiede solo il primo byte dell'APK per sapere se è già disponibile. */
+    private fun scaricabile(url: String): Boolean = try {
+        val conn = apri(url)
+        conn.instanceFollowRedirects = true
+        conn.setRequestProperty("Range", "bytes=0-0")
+        try {
+            conn.responseCode in 200..299
+        } finally {
+            conn.disconnect()
+        }
+    } catch (e: Exception) {
+        false
     }
 
     suspend fun scarica(context: Context, agg: Aggiornamento, progresso: (Float) -> Unit): File =

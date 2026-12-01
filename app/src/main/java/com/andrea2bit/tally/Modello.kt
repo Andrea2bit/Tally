@@ -22,6 +22,16 @@ enum class Tipo(
     SERIE("Serie TV", "📺", "Vista", "visto", "Da vedere", 38f, 0xFFC77F00)
 }
 
+/** Dettagli del titolo: generi, durata o pagine, stagioni ed episodi, trama. */
+data class Info(
+    val generi: List<String> = emptyList(),
+    val durata: Int? = null,      // minuti (film)
+    val pagine: Int? = null,      // libri
+    val stagioni: Int? = null,    // serie
+    val episodi: Int? = null,     // serie
+    val trama: String = ""
+)
+
 data class Titolo(
     val id: Long,
     val nome: String,
@@ -35,8 +45,22 @@ data class Titolo(
     val autore: String = "",
     val posterUrl: String? = null,
     val uscita: Long? = null,     // data di uscita, se il titolo non è ancora uscito
-    val avviso: Boolean = false   // notifica il giorno dell'uscita
+    val avviso: Boolean = false,  // notifica il giorno dell'uscita
+    val rif: String? = null,      // es. "tmdb:movie:27205" o "gbooks:abc123"
+    val info: Info = Info()
 )
+
+fun durataTesto(minuti: Int): String =
+    if (minuti < 60) "$minuti min" else "${minuti / 60} h" + (if (minuti % 60 > 0) " ${minuti % 60} min" else "")
+
+/** "2 h 28 min", "432 pagine" oppure "5 stagioni, 62 episodi". */
+fun Titolo.fatti(): String = when (tipo) {
+    Tipo.FILM -> info.durata?.let { durataTesto(it) } ?: ""
+    Tipo.LIBRO -> info.pagine?.let { "$it pagine" } ?: ""
+    Tipo.SERIE -> info.stagioni?.let { s ->
+        "$s ${if (s == 1) "stagione" else "stagioni"}" + (info.episodi?.let { ", $it episodi" } ?: "")
+    } ?: ""
+}
 
 /** Titolo della wishlist con una data di uscita futura. */
 fun Titolo.inUscita(ora: Long = System.currentTimeMillis()): Boolean {
@@ -93,7 +117,19 @@ class Archivio(context: Context) {
                     autore = o.testo("autore"),
                     posterUrl = o.testo("posterUrl").ifBlank { null },
                     uscita = if (o.has("uscita")) o.getLong("uscita") else null,
-                    avviso = o.optBoolean("avviso", false)
+                    avviso = o.optBoolean("avviso", false),
+                    rif = o.testo("rif").ifBlank { null },
+                    info = o.optJSONObject("info")?.let { i ->
+                        val g = i.optJSONArray("generi")
+                        Info(
+                            generi = if (g == null) emptyList() else (0 until g.length()).map { g.getString(it) },
+                            durata = i.optInt("durata", 0).takeIf { it > 0 },
+                            pagine = i.optInt("pagine", 0).takeIf { it > 0 },
+                            stagioni = i.optInt("stagioni", 0).takeIf { it > 0 },
+                            episodi = i.optInt("episodi", 0).takeIf { it > 0 },
+                            trama = i.testo("trama")
+                        )
+                    } ?: Info()
                 )
             }
         } catch (e: Exception) {
@@ -119,6 +155,15 @@ class Archivio(context: Context) {
             t.anno?.let { o.put("anno", it) }
             t.posterUrl?.let { o.put("posterUrl", it) }
             t.uscita?.let { o.put("uscita", it) }
+            t.rif?.let { o.put("rif", it) }
+            val info = JSONObject()
+                .put("generi", JSONArray(t.info.generi))
+                .put("trama", t.info.trama)
+            t.info.durata?.let { info.put("durata", it) }
+            t.info.pagine?.let { info.put("pagine", it) }
+            t.info.stagioni?.let { info.put("stagioni", it) }
+            t.info.episodi?.let { info.put("episodi", it) }
+            o.put("info", info)
             arr.put(o)
         }
         val tmp = File(file.parentFile, "titoli.tmp")
