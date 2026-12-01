@@ -1,139 +1,59 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package com.example.mieititoli
 
-import android.content.Context
-import android.os.Build
+import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-// ---------- Dati ----------
-
-enum class Tipo(val etichetta: String, val emoji: String, val verbo: String) {
-    FILM("Film", "🎬", "Visto"),
-    LIBRO("Libri", "📚", "Letto"),
-    SERIE("Serie TV", "📺", "Vista")
-}
-
-data class Titolo(
-    val id: Long,
-    val nome: String,
-    val tipo: Tipo,
-    val completato: Boolean,          // true = visto/letto, false = in wishlist
-    val voto: Int = 0,                // 0..5 stelle
-    val nota: String = "",
-    val dataAggiunta: Long = System.currentTimeMillis(),
-    val dataCompletamento: Long? = null
-)
-
-/** Salva e carica i titoli in un file JSON nella memoria privata dell'app. */
-class Archivio(context: Context) {
-    private val file = File(context.filesDir, "titoli.json")
-
-    fun carica(): List<Titolo> {
-        if (!file.exists()) return emptyList()
-        return try {
-            val arr = JSONArray(file.readText())
-            (0 until arr.length()).map { i ->
-                val o = arr.getJSONObject(i)
-                Titolo(
-                    id = o.getLong("id"),
-                    nome = o.getString("nome"),
-                    tipo = Tipo.valueOf(o.getString("tipo")),
-                    completato = o.getBoolean("completato"),
-                    voto = o.optInt("voto", 0),
-                    nota = o.optString("nota", ""),
-                    dataAggiunta = o.optLong("dataAggiunta", 0L),
-                    dataCompletamento = if (o.has("dataCompletamento")) o.getLong("dataCompletamento") else null
-                )
-            }
-        } catch (e: Exception) {
-            emptyList()
-        }
-    }
-
-    fun salva(lista: List<Titolo>) {
-        val arr = JSONArray()
-        lista.forEach { t ->
-            val o = JSONObject()
-                .put("id", t.id)
-                .put("nome", t.nome)
-                .put("tipo", t.tipo.name)
-                .put("completato", t.completato)
-                .put("voto", t.voto)
-                .put("nota", t.nota)
-                .put("dataAggiunta", t.dataAggiunta)
-            t.dataCompletamento?.let { o.put("dataCompletamento", it) }
-            arr.put(o)
-        }
-        val tmp = File(file.parentFile, "titoli.tmp")
-        tmp.writeText(arr.toString())
-        tmp.renameTo(file)
-    }
-}
-
-// ---------- Activity ----------
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -141,37 +61,28 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val archivio = Archivio(applicationContext)
         setContent {
-            val context = LocalContext.current
-            val scuro = isSystemInDarkTheme()
-            val colori = when {
-                Build.VERSION.SDK_INT >= 31 && scuro -> dynamicDarkColorScheme(context)
-                Build.VERSION.SDK_INT >= 31 -> dynamicLightColorScheme(context)
-                scuro -> darkColorScheme()
-                else -> lightColorScheme()
-            }
-            MaterialTheme(colorScheme = colori) {
+            TemaApp {
                 SchermataPrincipale(archivio)
             }
         }
     }
 }
 
-// ---------- Interfaccia ----------
+private data class StatoModulo(val titolo: Titolo?, val segnaCompletato: Boolean)
 
-@OptIn(ExperimentalMaterial3Api::class)
+// ---------- Schermata principale ----------
+
 @Composable
 fun SchermataPrincipale(archivio: Archivio) {
     val titoli = remember { mutableStateListOf<Titolo>().apply { addAll(archivio.carica()) } }
-    var scheda by rememberSaveable { mutableIntStateOf(0) }        // 0 = completati, 1 = wishlist
-    var filtro by rememberSaveable { mutableStateOf<Tipo?>(null) }  // null = tutti
-    var inModifica by remember { mutableStateOf<Titolo?>(null) }
-    var mostraDialogo by remember { mutableStateOf(false) }
+    var scheda by rememberSaveable { mutableIntStateOf(0) }          // 0 = completati, 1 = wishlist
+    var filtro by rememberSaveable { mutableStateOf<Tipo?>(null) }    // null = tutti
+    var modulo by remember { mutableStateOf<StatoModulo?>(null) }
     var daEliminare by remember { mutableStateOf<Titolo?>(null) }
+    var daCondividere by remember { mutableStateOf<Titolo?>(null) }
+    val colori = MaterialTheme.colorScheme
 
-    fun aggiorna(azione: () -> Unit) {
-        azione()
-        archivio.salva(titoli.toList())
-    }
+    fun salvaTutto() = archivio.salva(titoli.toList())
 
     val visibili = titoli
         .filter { it.completato == (scheda == 0) }
@@ -179,67 +90,88 @@ fun SchermataPrincipale(archivio: Archivio) {
         .sortedByDescending { if (it.completato) (it.dataCompletamento ?: it.dataAggiunta) else it.dataAggiunta }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("I miei titoli") }) },
+        containerColor = colori.surface,
         floatingActionButton = {
-            FloatingActionButton(onClick = { inModifica = null; mostraDialogo = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "Aggiungi")
-            }
+            ExtendedFloatingActionButton(
+                onClick = { modulo = StatoModulo(null, false) },
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text("Aggiungi", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
+                shape = RoundedCornerShape(18.dp),
+                containerColor = colori.primary,
+                contentColor = colori.onPrimary
+            )
         }
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            TabRow(selectedTabIndex = scheda) {
-                Tab(
-                    selected = scheda == 0,
-                    onClick = { scheda = 0 },
-                    text = { Text("Completati (${titoli.count { it.completato }})") }
-                )
-                Tab(
-                    selected = scheda == 1,
-                    onClick = { scheda = 1 },
-                    text = { Text("Wishlist (${titoli.count { !it.completato }})") }
-                )
+            Text(
+                "I miei titoli",
+                fontFamily = Bricolage,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 30.sp,
+                letterSpacing = (-0.6).sp,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 6.dp)
+            )
+
+            TabRow(selectedTabIndex = scheda, containerColor = colori.surface, contentColor = colori.primary) {
+                listOf(
+                    "Completati" to titoli.count { it.completato },
+                    "Wishlist" to titoli.count { !it.completato }
+                ).forEachIndexed { i, (nome, numero) ->
+                    Tab(
+                        selected = scheda == i,
+                        onClick = { scheda = i },
+                        selectedContentColor = colori.primary,
+                        unselectedContentColor = colori.onSurfaceVariant,
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(nome, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                Spacer(Modifier.width(8.dp))
+                                Contatore(numero, scheda == i)
+                            }
+                        }
+                    )
+                }
             }
 
             Row(
                 Modifier
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilterChip(selected = filtro == null, onClick = { filtro = null }, label = { Text("Tutti") })
+                ChipFiltro("Tutti", filtro == null) { filtro = null }
                 Tipo.entries.forEach { t ->
-                    FilterChip(
-                        selected = filtro == t,
-                        onClick = { filtro = t },
-                        label = { Text("${t.emoji} ${t.etichetta}") }
-                    )
+                    ChipFiltro("${t.emoji} ${t.etichetta}", filtro == t) { filtro = t }
                 }
             }
 
             if (visibili.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                Column(
+                    Modifier.fillMaxSize().padding(horizontal = 40.dp).padding(bottom = 120.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
-                        if (scheda == 0) "Ancora niente qui.\nTocca + per aggiungere un film, un libro o una serie."
-                        else "La tua wishlist è vuota.\nTocca + per aggiungere qualcosa da vedere o leggere.",
+                        if (scheda == 0) "Qui finiscono film, libri e serie che hai già visto o letto."
+                        else "La tua wishlist è vuota. Aggiungi qualcosa che vuoi vedere o leggere.",
                         textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colori.onSurfaceVariant
                     )
+                    Spacer(Modifier.height(16.dp))
+                    Button(onClick = { modulo = StatoModulo(null, false) }) { Text("Aggiungi un titolo") }
                 }
             } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 88.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
                     items(visibili, key = { it.id }) { t ->
-                        SchedaTitolo(
+                        RigaTitolo(
                             t = t,
-                            onClick = { inModifica = t; mostraDialogo = true },
+                            onClick = { modulo = StatoModulo(t, false) },
                             onCompleta = {
-                                // Apre il dialogo già impostato come "completato" per dare il voto
-                                inModifica = t.copy(completato = true, dataCompletamento = System.currentTimeMillis())
-                                mostraDialogo = true
-                            },
-                            onElimina = { daEliminare = t }
+                                modulo = StatoModulo(
+                                    t.copy(completato = true, dataCompletamento = System.currentTimeMillis()),
+                                    segnaCompletato = true
+                                )
+                            }
                         )
                     }
                 }
@@ -247,175 +179,610 @@ fun SchermataPrincipale(archivio: Archivio) {
         }
     }
 
-    if (mostraDialogo) {
-        DialogoTitolo(
-            iniziale = inModifica,
+    modulo?.let { m ->
+        FoglioModulo(
+            iniziale = m.titolo,
+            segnaCompletato = m.segnaCompletato,
             tipoPredefinito = filtro ?: Tipo.FILM,
             completatoPredefinito = scheda == 0,
-            onAnnulla = { mostraDialogo = false },
+            onChiudi = { modulo = null },
             onSalva = { nuovo ->
-                aggiorna {
-                    val i = titoli.indexOfFirst { it.id == nuovo.id }
-                    if (i >= 0) titoli[i] = nuovo else titoli.add(nuovo)
-                }
-                mostraDialogo = false
-            }
+                val i = titoli.indexOfFirst { it.id == nuovo.id }
+                if (i >= 0) titoli[i] = nuovo else titoli.add(nuovo)
+                salvaTutto()
+                modulo = null
+            },
+            onElimina = { t -> modulo = null; daEliminare = t },
+            onCondividi = { t -> modulo = null; daCondividere = t }
         )
     }
+
+    daCondividere?.let { t -> FoglioCondividi(t) { daCondividere = null } }
 
     daEliminare?.let { t ->
         AlertDialog(
             onDismissRequest = { daEliminare = null },
-            title = { Text("Eliminare?") },
-            text = { Text("Vuoi eliminare “${t.nome}”?") },
+            containerColor = colori.surface,
+            title = { Text("Eliminare questo titolo?") },
+            text = { Text("“${t.nome}” verrà tolto dalla tua lista.") },
             confirmButton = {
-                TextButton(onClick = {
-                    aggiorna { titoli.removeAll { it.id == t.id } }
-                    daEliminare = null
-                }) { Text("Elimina") }
+                TextButton(
+                    onClick = {
+                        titoli.removeAll { it.id == t.id }
+                        salvaTutto()
+                        daEliminare = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colori.error)
+                ) { Text("Elimina", fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { daEliminare = null }) { Text("Annulla") } }
+            dismissButton = { TextButton(onClick = { daEliminare = null }) { Text("Annulla", fontWeight = FontWeight.Bold) } }
         )
     }
 }
 
 @Composable
-fun SchedaTitolo(t: Titolo, onClick: () -> Unit, onCompleta: () -> Unit, onElimina: () -> Unit) {
-    val formato = remember { SimpleDateFormat("d MMM yyyy", Locale.ITALIAN) }
-    ElevatedCard(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(t.tipo.emoji, style = MaterialTheme.typography.headlineMedium)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    t.nome,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (t.completato && t.voto > 0) {
-                    Text("★".repeat(t.voto) + "☆".repeat(5 - t.voto), color = MaterialTheme.colorScheme.primary)
-                }
-                if (t.completato) {
-                    t.dataCompletamento?.let {
-                        Text(
-                            "${t.tipo.verbo} il ${formato.format(Date(it))}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                if (t.nota.isNotBlank()) {
-                    Text(
-                        t.nota,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            if (!t.completato) {
-                IconButton(onClick = onCompleta) {
-                    Icon(Icons.Filled.Check, contentDescription = "Segna come ${t.tipo.verbo.lowercase()}")
-                }
-            }
-            IconButton(onClick = onElimina) {
-                Icon(Icons.Filled.Delete, contentDescription = "Elimina")
-            }
-        }
+private fun Contatore(numero: Int, attivo: Boolean) {
+    val colori = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .clip(CircleShape)
+            .background(if (attivo) colori.primaryContainer else colori.surfaceVariant)
+            .padding(horizontal = 7.dp, vertical = 1.dp)
+    ) {
+        Text(
+            numero.toString(),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (attivo) colori.primary else colori.onSurfaceVariant
+        )
     }
 }
 
 @Composable
-fun DialogoTitolo(
+private fun ChipFiltro(testo: String, selezionato: Boolean, onClick: () -> Unit) {
+    val colori = MaterialTheme.colorScheme
+    FilterChip(
+        selected = selezionato,
+        onClick = onClick,
+        label = { Text(testo, fontWeight = if (selezionato) FontWeight.SemiBold else FontWeight.Medium) },
+        shape = RoundedCornerShape(50),
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = colori.primaryContainer,
+            selectedLabelColor = colori.primary
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selezionato,
+            borderColor = colori.outlineVariant,
+            selectedBorderColor = Color.Transparent
+        )
+    )
+}
+
+// ---------- Copertina ----------
+
+@Composable
+fun Copertina(nome: String, tipo: Tipo, posterUrl: String?, larghezza: Dp, altezza: Dp, sbiadita: Boolean = false) {
+    val extra = LocalColoriExtra.current
+    val densita = LocalDensity.current
+    val forma = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 9.dp, bottomEnd = 9.dp)
+    Box(
+        Modifier
+            .size(larghezza, altezza)
+            .clip(forma)
+            .alpha(if (sbiadita && posterUrl == null) 0.55f else 1f)
+            .background(extra.di(tipo)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            letteraIniziale(nome),
+            color = Color.White,
+            fontFamily = Bricolage,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = with(densita) { (altezza * 0.38f).toSp() }
+        )
+        Text(
+            tipo.emoji,
+            fontSize = with(densita) { (altezza * 0.19f).toSp() },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 3.dp, bottom = 2.dp)
+        )
+        Box(
+            Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxHeight()
+                .width(larghezza * 0.1f)
+                .background(Color.Black.copy(alpha = 0.18f))
+        )
+        if (posterUrl != null) {
+            AsyncImage(
+                model = posterUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                colorFilter = if (sbiadita) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.4f) }) else null
+            )
+        }
+    }
+}
+
+// ---------- Riga della lista ----------
+
+@Composable
+private fun RigaTitolo(t: Titolo, onClick: () -> Unit, onCompleta: () -> Unit) {
+    val colori = MaterialTheme.colorScheme
+    val extra = LocalColoriExtra.current
+    val formato = remember { SimpleDateFormat("d MMM yyyy", Locale.ITALIAN) }
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Copertina(t.nome, t.tipo, t.posterUrl, 50.dp, 68.dp, sbiadita = !t.completato)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(t.nome, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val sotto = sottotitolo(t.autore, t.anno)
+                if (sotto.isNotEmpty()) Text(sotto, fontSize = 13.sp, color = colori.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (t.completato && t.voto > 0) {
+                        Text(stelle(t.voto), color = extra.stella, fontSize = 14.sp, letterSpacing = 1.sp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    val quando = when {
+                        t.completato && t.dataCompletamento != null -> "${t.tipo.verbo} il ${formato.format(Date(t.dataCompletamento))}"
+                        !t.completato -> t.tipo.verboWish
+                        else -> ""
+                    }
+                    if (quando.isNotEmpty()) Text(quando, fontSize = 13.sp, color = colori.onSurfaceVariant)
+                }
+                if (t.nota.isNotBlank()) {
+                    Text(t.nota, fontSize = 14.sp, color = colori.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (!t.completato) {
+                Spacer(Modifier.width(8.dp))
+                OutlinedIconButton(
+                    onClick = onCompleta,
+                    border = BorderStroke(1.5.dp, colori.outlineVariant)
+                ) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = "Segna come ${t.tipo.verbo.lowercase()}",
+                        tint = colori.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = colori.outlineVariant)
+    }
+}
+
+// ---------- Pannello aggiungi / modifica ----------
+
+private enum class StatoRicerca { FERMA, IN_CORSO, OK, ERRORE, NO_CHIAVE }
+
+@Composable
+private fun Etichetta(testo: String) {
+    Text(
+        testo,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp)
+    )
+}
+
+@Composable
+private fun FoglioModulo(
     iniziale: Titolo?,
+    segnaCompletato: Boolean,
     tipoPredefinito: Tipo,
     completatoPredefinito: Boolean,
-    onAnnulla: () -> Unit,
-    onSalva: (Titolo) -> Unit
+    onChiudi: () -> Unit,
+    onSalva: (Titolo) -> Unit,
+    onElimina: (Titolo) -> Unit,
+    onCondividi: (Titolo) -> Unit
 ) {
+    val colori = MaterialTheme.colorScheme
+    val extra = LocalColoriExtra.current
+    val scope = rememberCoroutineScope()
+
     var nome by remember { mutableStateOf(iniziale?.nome ?: "") }
     var tipo by remember { mutableStateOf(iniziale?.tipo ?: tipoPredefinito) }
     var completato by remember { mutableStateOf(iniziale?.completato ?: completatoPredefinito) }
     var voto by remember { mutableIntStateOf(iniziale?.voto ?: 0) }
     var nota by remember { mutableStateOf(iniziale?.nota ?: "") }
+    var anno by remember { mutableStateOf(iniziale?.anno) }
+    var autore by remember { mutableStateOf(iniziale?.autore ?: "") }
+    var posterUrl by remember { mutableStateOf(iniziale?.posterUrl) }
+    var scelto by remember { mutableStateOf(iniziale != null && (iniziale.posterUrl != null || iniziale.anno != null)) }
+    var nascondiRicerca by remember { mutableStateOf(segnaCompletato) }
+    var risultati by remember { mutableStateOf<List<Risultato>>(emptyList()) }
+    var statoRicerca by remember { mutableStateOf(StatoRicerca.FERMA) }
 
-    AlertDialog(
-        onDismissRequest = onAnnulla,
-        title = { Text(if (iniziale == null) "Nuovo titolo" else "Modifica titolo") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = nome,
-                    onValueChange = { nome = it },
-                    label = { Text("Titolo") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+    fun togliScelta() {
+        scelto = false; posterUrl = null; anno = null; autore = ""
+    }
+
+    fun corrente(): Titolo {
+        val base = iniziale ?: Titolo(id = System.currentTimeMillis(), nome = "", tipo = tipo, completato = completato)
+        return base.copy(
+            nome = nome.trim().ifBlank { base.nome },
+            tipo = tipo,
+            completato = completato,
+            voto = if (completato) voto else 0,
+            nota = nota.trim(),
+            anno = anno,
+            autore = autore,
+            posterUrl = posterUrl,
+            dataCompletamento = if (completato) (base.dataCompletamento ?: System.currentTimeMillis()) else null
+        )
+    }
+
+    // Ricerca mentre si scrive (aspetta 400 ms dall'ultima lettera)
+    LaunchedEffect(nome, tipo, scelto, nascondiRicerca) {
+        val q = nome.trim()
+        if (scelto || nascondiRicerca || q.length < 2) {
+            statoRicerca = StatoRicerca.FERMA
+            return@LaunchedEffect
+        }
+        if (tipo != Tipo.LIBRO && !Ricerca.tmdbDisponibile) {
+            statoRicerca = StatoRicerca.NO_CHIAVE
+            return@LaunchedEffect
+        }
+        statoRicerca = StatoRicerca.IN_CORSO
+        delay(400)
+        statoRicerca = try {
+            risultati = Ricerca.cerca(q, tipo)
+            StatoRicerca.OK
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            StatoRicerca.ERRORE
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onChiudi,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colori.surface
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 18.dp)
+                .imePadding()
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when {
+                        iniziale == null -> "Nuovo titolo"
+                        segnaCompletato -> "Com’era “${iniziale.nome}”?"
+                        else -> "Modifica titolo"
+                    },
+                    fontFamily = Bricolage,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 22.sp,
+                    modifier = Modifier.weight(1f)
                 )
+                if (iniziale != null) {
+                    IconButton(onClick = { onCondividi(corrente()) }) {
+                        Icon(Icons.Filled.Share, contentDescription = "Condividi questo titolo", tint = colori.onSurfaceVariant)
+                    }
+                }
+            }
+
+            Etichetta("Titolo")
+            OutlinedTextField(
+                value = nome,
+                onValueChange = {
+                    nome = it
+                    nascondiRicerca = false
+                    if (scelto) togliScelta()
+                },
+                placeholder = { Text("Cerca o scrivi un titolo") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            val fonte = Ricerca.fonte(tipo)
+            val riquadro = Modifier
+                .padding(top = 8.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .border(1.5.dp, colori.outlineVariant, RoundedCornerShape(14.dp))
+
+            if (scelto) {
                 Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Modifier
+                        .padding(top = 8.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colori.primaryContainer)
+                        .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Tipo.entries.forEach { t ->
-                        FilterChip(
-                            selected = tipo == t,
-                            onClick = { tipo = t },
-                            label = { Text("${t.emoji} ${t.etichetta}") }
+                    Copertina(nome, tipo, posterUrl, 38.dp, 52.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(nome, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val sotto = sottotitolo(autore, anno)
+                        if (sotto.isNotEmpty()) Text(sotto, fontSize = 13.sp, color = colori.onSurfaceVariant)
+                    }
+                    TextButton(onClick = { togliScelta(); nascondiRicerca = false }) {
+                        Text("Cambia", fontWeight = FontWeight.Bold)
+                    }
+                }
+            } else when (statoRicerca) {
+                StatoRicerca.FERMA -> {}
+                StatoRicerca.IN_CORSO -> Box(riquadro.padding(12.dp)) {
+                    Text("Cerco su $fonte…", fontSize = 14.sp, color = colori.onSurfaceVariant)
+                }
+                StatoRicerca.ERRORE -> Box(riquadro.padding(12.dp)) {
+                    Text("Ricerca non riuscita. Controlla la connessione e riprova.", fontSize = 14.sp, color = colori.onSurfaceVariant)
+                }
+                StatoRicerca.NO_CHIAVE -> Box(riquadro.padding(12.dp)) {
+                    Text("Ricerca di film e serie non disponibile: manca la chiave TMDB.", fontSize = 14.sp, color = colori.onSurfaceVariant)
+                }
+                StatoRicerca.OK -> Column(riquadro) {
+                    if (risultati.isEmpty()) {
+                        Text(
+                            "Nessun risultato su $fonte.",
+                            fontSize = 14.sp,
+                            color = colori.onSurfaceVariant,
+                            modifier = Modifier.padding(12.dp)
                         )
                     }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(checked = completato, onCheckedChange = { completato = it })
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (completato) "Già ${tipo.verbo.lowercase()}" else "Nella wishlist")
-                }
-                if (completato) {
-                    Row {
-                        (1..5).forEach { n ->
-                            Text(
-                                if (n <= voto) "★" else "☆",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clickable { voto = if (voto == n) 0 else n }
-                                    .padding(4.dp)
-                            )
+                    risultati.forEach { r ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    nome = r.nome; anno = r.anno; autore = r.autore; posterUrl = r.posterUrl; scelto = true
+                                    val tipoScelto = tipo
+                                    if (r.tmdbId != null) scope.launch {
+                                        val a = Ricerca.autore(r, tipoScelto)
+                                        if (scelto && posterUrl == r.posterUrl && nome == r.nome) autore = a
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Copertina(r.nome, tipo, r.posterUrl, 38.dp, 52.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(r.nome, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                val sotto = sottotitolo(r.autore, r.anno)
+                                if (sotto.isNotEmpty()) Text(sotto, fontSize = 13.sp, color = colori.onSurfaceVariant)
+                            }
                         }
+                        HorizontalDivider(color = colori.outlineVariant)
                     }
+                    Text(
+                        "Nessuno di questi, usa solo il titolo",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colori.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { nascondiRicerca = true }
+                            .padding(12.dp)
+                    )
+                    Text(
+                        if (tipo == Tipo.LIBRO) "Dati e copertine da Open Library."
+                        else "Dati e copertine da TMDB. Questo prodotto usa l’API di TMDB ma non è approvato né certificato da TMDB.",
+                        fontSize = 11.sp,
+                        color = colori.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(colori.surfaceVariant)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
                 }
-                OutlinedTextField(
-                    value = nota,
-                    onValueChange = { nota = it },
-                    label = { Text("Note (facoltative)") },
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth()
+            }
+
+            Etichetta("Tipo")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                Tipo.entries.forEachIndexed { i, t ->
+                    SegmentedButton(
+                        selected = tipo == t,
+                        onClick = {
+                            if (tipo != t) {
+                                tipo = t
+                                if (scelto) togliScelta()
+                                nascondiRicerca = false
+                            }
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(i, Tipo.entries.size),
+                        icon = {},
+                        label = { Text("${t.emoji} ${t.etichetta}", fontSize = 13.sp, maxLines = 1) }
+                    )
+                }
+            }
+
+            Etichetta("Stato")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = !completato,
+                    onClick = { completato = false },
+                    shape = SegmentedButtonDefaults.itemShape(0, 2),
+                    icon = {},
+                    label = { Text(tipo.verboWish) }
+                )
+                SegmentedButton(
+                    selected = completato,
+                    onClick = { completato = true },
+                    shape = SegmentedButtonDefaults.itemShape(1, 2),
+                    icon = {},
+                    label = { Text("Già ${tipo.verbo.lowercase()}") }
                 )
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = nome.isNotBlank(),
-                onClick = {
-                    val base = iniziale ?: Titolo(
-                        id = System.currentTimeMillis(),
-                        nome = "",
-                        tipo = tipo,
-                        completato = completato
-                    )
-                    onSalva(
-                        base.copy(
-                            nome = nome.trim(),
-                            tipo = tipo,
-                            completato = completato,
-                            voto = if (completato) voto else 0,
-                            nota = nota.trim(),
-                            dataCompletamento = if (completato) (base.dataCompletamento ?: System.currentTimeMillis()) else null
+
+            if (completato) {
+                Etichetta("Voto")
+                Row {
+                    (1..5).forEach { n ->
+                        Text(
+                            if (n <= voto) "★" else "☆",
+                            fontSize = 30.sp,
+                            color = extra.stella,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { voto = if (voto == n) 0 else n }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
                         )
+                    }
+                }
+                Text(
+                    "Tocca di nuovo la stessa stella per togliere il voto.",
+                    fontSize = 12.sp,
+                    color = colori.onSurfaceVariant
+                )
+            }
+
+            Etichetta("Note")
+            OutlinedTextField(
+                value = nota,
+                onValueChange = { nota = it },
+                placeholder = { Text("Facoltative") },
+                minLines = 2,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (iniziale != null) {
+                    TextButton(
+                        onClick = { onElimina(iniziale) },
+                        colors = ButtonDefaults.textButtonColors(contentColor = colori.error)
+                    ) { Text("Elimina", fontWeight = FontWeight.Bold) }
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onChiudi) { Text("Annulla", fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.width(8.dp))
+                Button(enabled = nome.isNotBlank(), onClick = { onSalva(corrente()) }) {
+                    Text("Salva", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+// ---------- Pannello di condivisione ----------
+
+private fun grassettoWhatsapp(s: String) = buildAnnotatedString {
+    var i = 0
+    Regex("\\*(.+?)\\*").findAll(s).forEach { m ->
+        append(s.substring(i, m.range.first))
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(m.groupValues[1]) }
+        i = m.range.last + 1
+    }
+    append(s.substring(i))
+}
+
+@Composable
+private fun FoglioCondividi(t: Titolo, onChiudi: () -> Unit) {
+    val context = LocalContext.current
+    val colori = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var formato by remember { mutableIntStateOf(0) } // 0 = storia, 1 = messaggio
+    var storia by remember { mutableStateOf<Bitmap?>(null) }
+    val testo = remember(t) { Condivisione.testo(t) }
+
+    LaunchedEffect(t) { storia = Condivisione.creaStoria(context, t) }
+
+    ModalBottomSheet(
+        onDismissRequest = onChiudi,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colori.surface
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 18.dp)
+        ) {
+            Text("Condividi", fontFamily = Bricolage, fontWeight = FontWeight.SemiBold, fontSize = 22.sp)
+            Spacer(Modifier.height(16.dp))
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf("Storia Instagram", "Messaggio").forEachIndexed { i, etichetta ->
+                    SegmentedButton(
+                        selected = formato == i,
+                        onClick = { formato = i },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                        icon = {},
+                        label = { Text(etichetta) }
                     )
                 }
-            ) { Text("Salva") }
-        },
-        dismissButton = { TextButton(onClick = onAnnulla) { Text("Annulla") } }
-    )
+            }
+
+            Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                if (formato == 0) {
+                    val immagine = storia
+                    if (immagine == null) {
+                        Box(
+                            Modifier
+                                .width(220.dp)
+                                .aspectRatio(9f / 16f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(colori.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) { CircularProgressIndicator() }
+                    } else {
+                        Image(
+                            bitmap = immagine.asImageBitmap(),
+                            contentDescription = "Anteprima della storia",
+                            modifier = Modifier.width(220.dp).clip(RoundedCornerShape(16.dp))
+                        )
+                    }
+                } else {
+                    Text(
+                        grassettoWhatsapp(testo),
+                        fontSize = 15.sp,
+                        color = colori.onSurface,
+                        modifier = Modifier
+                            .widthIn(max = 300.dp)
+                            .fillMaxWidth()
+                            .background(
+                                colori.primaryContainer,
+                                RoundedCornerShape(topStart = 4.dp, topEnd = 14.dp, bottomEnd = 14.dp, bottomStart = 14.dp)
+                            )
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+            }
+
+            Text(
+                if (formato == 0) "Scegli Instagram e poi Storia, oppure inviala su WhatsApp."
+                else "Scegli WhatsApp o un’altra app. Su WhatsApp il titolo appare in grassetto.",
+                fontSize = 12.sp,
+                color = colori.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+            )
+
+            Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onChiudi) { Text("Chiudi", fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    enabled = formato == 1 || storia != null,
+                    onClick = {
+                        if (formato == 1) {
+                            Condivisione.condividiTesto(context, testo)
+                        } else {
+                            storia?.let { img -> scope.launch { Condivisione.condividiImmagine(context, img) } }
+                        }
+                    }
+                ) { Text("Condividi", fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
 }
