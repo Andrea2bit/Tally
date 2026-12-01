@@ -173,7 +173,10 @@ fun SchermataPrincipale(archivio: Archivio) {
     }
 
     // Controllo degli aggiornamenti all'avvio
-    LaunchedEffect(Unit) { aggiornamento = Aggiornamenti.controlla() }
+    LaunchedEffect(Unit) {
+        val esito = Aggiornamenti.controlla()
+        if (esito is Esito.Disponibile) aggiornamento = esito.aggiornamento
+    }
 
     val ordineAttuale = if (scheda == 0) ordineCompletati else ordineWishlist
     val q = normalizza(query)
@@ -189,14 +192,15 @@ fun SchermataPrincipale(archivio: Archivio) {
         containerColor = colori.surface,
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            FloatingActionButton(
                 onClick = { modulo = StatoModulo(null, false) },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Aggiungi", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
-                shape = RoundedCornerShape(18.dp),
+                shape = CircleShape,
                 containerColor = colori.primary,
-                contentColor = colori.onPrimary
-            )
+                contentColor = colori.onPrimary,
+                modifier = Modifier.size(60.dp)
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = "Aggiungi un titolo", modifier = Modifier.size(28.dp))
+            }
         }
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
@@ -234,9 +238,15 @@ fun SchermataPrincipale(archivio: Archivio) {
                                 onClick = {
                                     menuAperto = false
                                     scope.launch {
-                                        val trovato = Aggiornamenti.controlla()
-                                        if (trovato != null) aggiornamento = trovato
-                                        else snackbar.showSnackbar("Hai già l’ultima versione di Tally.")
+                                        when (val esito = Aggiornamenti.controlla()) {
+                                            is Esito.Disponibile -> aggiornamento = esito.aggiornamento
+                                            Esito.Aggiornato ->
+                                                snackbar.showSnackbar("Hai già l’ultima versione di Tally (${BuildConfig.VERSION_NAME}).")
+                                            Esito.InPreparazione ->
+                                                snackbar.showSnackbar("Una nuova versione è in arrivo: riprova tra qualche minuto.")
+                                            Esito.Errore ->
+                                                snackbar.showSnackbar("Non riesco a controllare gli aggiornamenti. Controlla la connessione e riprova.")
+                                        }
                                     }
                                 }
                             )
