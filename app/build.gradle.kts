@@ -12,11 +12,22 @@ android {
         applicationId = "com.andrea2bit.mieititoli"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
 
         // Il token TMDB arriva dal Secret di GitHub durante la compilazione
         buildConfigField("String", "TMDB_TOKEN", "\"${System.getenv("TMDB_TOKEN") ?: ""}\"")
+    }
+
+    // Firma fissa per le build di prova: così l'app si aggiorna senza perdere i dati.
+    // (Per il Play Store useremo una chiave diversa e privata.)
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {

@@ -1,13 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Icona "Scaffale": tre dorsi (film, libri, serie) su una mensola -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M38,32 L70,32 Q72,32 72,34 L72,78 L54,68 L36,78 L36,34 Q36,32 38,32 Z" />
-    <path
-        android:fillColor="#3F51B5"
-        android:pathData="M54,40 L57,47 L64,47.5 L58.5,52 L60.5,59 L54,55 L47.5,59 L49.5,52 L44,47.5 L51,47 Z" />
+    <!-- Dorso rosso -->
+    <path android:fillColor="#D1495B"
+        android:pathData="M36.5,36 H44.5 A1.5,1.5 0 0 1 46,37.5 V70.5 A1.5,1.5 0 0 1 44.5,72 H36.5 A1.5,1.5 0 0 1 35,70.5 V37.5 A1.5,1.5 0 0 1 36.5,36 Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.6" android:pathData="M35,41 H46 V43.2 H35 Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.6" android:pathData="M35,64 H46 V66.2 H35 Z" />
+    <!-- Dorso verde acqua -->
+    <path android:fillColor="#2A9D8F"
+        android:pathData="M49,43 H55 A1.5,1.5 0 0 1 56.5,44.5 V70.5 A1.5,1.5 0 0 1 55,72 H49 A1.5,1.5 0 0 1 47.5,70.5 V44.5 A1.5,1.5 0 0 1 49,43 Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.6" android:pathData="M47.5,48 H56.5 V50.2 H47.5 Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.6" android:pathData="M47.5,65 H56.5 V67.2 H47.5 Z" />
+    <!-- Dorso ambra, inclinato -->
+    <group android:rotation="12" android:pivotX="69.5" android:pivotY="72">
+        <path android:fillColor="#F0A43A"
+            android:pathData="M60,39 H68 A1.5,1.5 0 0 1 69.5,40.5 V70.5 A1.5,1.5 0 0 1 68,72 H60 A1.5,1.5 0 0 1 58.5,70.5 V40.5 A1.5,1.5 0 0 1 60,39 Z" />
+        <path android:fillColor="#FFFFFF" android:fillAlpha="0.6" android:pathData="M58.5,44 H69.5 V46.2 H58.5 Z" />
+        <path android:fillColor="#FFFFFF" android:fillAlpha="0.6" android:pathData="M58.5,65 H69.5 V67.2 H58.5 Z" />
+    </group>
+    <!-- Mensola -->
+    <path android:fillColor="#3949AB"
+        android:pathData="M32.75,72 H75.25 A1.75,1.75 0 0 1 77,73.75 A1.75,1.75 0 0 1 75.25,75.5 H32.75 A1.75,1.75 0 0 1 31,73.75 A1.75,1.75 0 0 1 32.75,72 Z" />
 </vector>

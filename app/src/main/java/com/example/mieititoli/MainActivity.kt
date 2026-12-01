@@ -104,7 +104,7 @@ fun SchermataPrincipale(archivio: Archivio) {
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             Text(
-                "I miei titoli",
+                "Tally",
                 fontFamily = Bricolage,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 30.sp,

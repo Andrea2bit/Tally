@@ -170,7 +170,7 @@ object Condivisione {
         val piede = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = semibold; textSize = 3.6f * u; color = bianco(0.7f); textAlign = Paint.Align.CENTER
         }
-        c.drawText("I miei titoli", w / 2f, h - 7 * u, piede)
+        c.drawText("Tally", w / 2f, h - 7 * u, piede)
         return bmp
     }
 

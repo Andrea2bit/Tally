@@ -97,7 +97,7 @@ object Ricerca {
         conn.connectTimeout = 10_000
         conn.readTimeout = 10_000
         conn.setRequestProperty("Accept", "application/json")
-        conn.setRequestProperty("User-Agent", "MieiTitoli/1.1 (Android)")
+        conn.setRequestProperty("User-Agent", "Tally/1.2 (Android)")
         if (tmdb) conn.setRequestProperty("Authorization", "Bearer ${BuildConfig.TMDB_TOKEN}")
         try {
             if (conn.responseCode !in 200..299) throw IOException("HTTP ${conn.responseCode}")
