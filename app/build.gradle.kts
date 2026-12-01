@@ -4,19 +4,29 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Numero progressivo della build su GitHub: diventa il numero di versione
+val numeroBuild = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+fun env(nome: String) = System.getenv(nome) ?: ""
+
 android {
-    namespace = "com.example.mieititoli"
+    namespace = "com.andrea2bit.tally"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.andrea2bit.mieititoli"
+        applicationId = "com.andrea2bit.tally"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 100 + numeroBuild
+        versionName = "1.$numeroBuild"
 
-        // Il token TMDB arriva dal Secret di GitHub durante la compilazione
-        buildConfigField("String", "TMDB_TOKEN", "\"${System.getenv("TMDB_TOKEN") ?: ""}\"")
+        // Valori inseriti da GitHub durante la compilazione
+        buildConfigField("String", "TMDB_TOKEN", "\"${env("TMDB_TOKEN")}\"")
+        buildConfigField("String", "GOOGLE_BOOKS_KEY", "\"${env("GOOGLE_BOOKS_KEY")}\"")
+        buildConfigField("String", "PAYPAL_ME", "\"${env("PAYPAL_ME")}\"")
+        buildConfigField("String", "GITHUB_REPO", "\"${env("GITHUB_REPOSITORY")}\"")
+        buildConfigField("int", "NUMERO_BUILD", "$numeroBuild")
+        // Aggiornamenti da GitHub: da disattivare nella versione per il Play Store
+        buildConfigField("boolean", "AGGIORNAMENTI_INTERNI", "true")
     }
 
     // Firma fissa per le build di prova: così l'app si aggiorna senza perdere i dati.
@@ -59,4 +69,5 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 }
