@@ -2,7 +2,11 @@ name: Build APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -19,20 +23,32 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Controlla la chiave TMDB
+      - name: Controlla le chiavi
         env:
           TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+          GOOGLE_BOOKS_KEY: ${{ secrets.GOOGLE_BOOKS_KEY }}
+          PAYPAL_ME: ${{ vars.PAYPAL_ME }}
         run: |
-          if [ -z "$TMDB_TOKEN" ]; then
-            echo "::warning::Il Secret TMDB_TOKEN non è impostato: la ricerca di film e serie non funzionerà."
-          fi
+          [ -z "$TMDB_TOKEN" ] && echo "::warning::Manca il Secret TMDB_TOKEN: la ricerca di film e serie non funzionerà."
+          [ -z "$GOOGLE_BOOKS_KEY" ] && echo "::warning::Manca il Secret GOOGLE_BOOKS_KEY: Google Books funzionerà con limiti più bassi."
+          [ -z "$PAYPAL_ME" ] && echo "::warning::Manca la variabile PAYPAL_ME: la voce Offrimi un caffè non comparirà."
+          true
 
       - name: Compila l'APK
         env:
           TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+          GOOGLE_BOOKS_KEY: ${{ secrets.GOOGLE_BOOKS_KEY }}
+          PAYPAL_ME: ${{ vars.PAYPAL_ME }}
         run: gradle assembleDebug --no-daemon
 
-      - uses: actions/upload-artifact@v4
+      - name: Dai un nome all'APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk "Tally-1.${{ github.run_number }}.apk"
+
+      - name: Pubblica la Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: MieiTitoli-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          tag_name: v1.${{ github.run_number }}
+          name: Tally 1.${{ github.run_number }}
+          body: Versione 1.${{ github.run_number }} di Tally.
+          files: Tally-1.${{ github.run_number }}.apk
+          make_latest: true
