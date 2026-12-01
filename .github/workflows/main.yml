@@ -19,7 +19,17 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Controlla la chiave TMDB
+        env:
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+        run: |
+          if [ -z "$TMDB_TOKEN" ]; then
+            echo "::warning::Il Secret TMDB_TOKEN non è impostato: la ricerca di film e serie non funzionerà."
+          fi
+
       - name: Compila l'APK
+        env:
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
         run: gradle assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v4
