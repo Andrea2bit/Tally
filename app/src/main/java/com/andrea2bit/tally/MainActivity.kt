@@ -249,9 +249,9 @@ fun SchermataPrincipale(archivio: Archivio) {
                 }) {
                     Icon(Icons.Filled.Search, contentDescription = "Cerca nei tuoi titoli", tint = colori.onSurfaceVariant)
                 }
-                // Dado di "Cosa guardo stasera?": solo nella Wishlist
+                // Dado di "Cosa guardo stasera?": in entrambe le schede, se c'è qualcosa da pescare
                 val ora = System.currentTimeMillis()
-                if (scheda == 1 && titoli.any { !it.completato && !it.inUscita(ora) }) {
+                if (titoli.any { it.completato || !it.inUscita(ora) }) {
                     IconButton(onClick = { mostraStasera = true }) {
                         Icon(
                             painterResource(R.drawable.ic_dado),
@@ -474,7 +474,8 @@ fun SchermataPrincipale(archivio: Archivio) {
 
     if (mostraStasera) {
         FoglioStasera(
-            wishlist = titoli.filter { !it.completato },
+            titoli = titoli.toList(),
+            daiCompletati = scheda == 0,
             filtroIniziale = filtro,
             onApri = { t -> mostraStasera = false; dettaglio = t },
             onChiudi = { mostraStasera = false }
@@ -1602,11 +1603,23 @@ private fun SchedaAvviso(avviso: AvvisoAnnulla, dati: SnackbarData) {
 // ---------- Cosa guardo stasera? ----------
 
 @Composable
-private fun FoglioStasera(wishlist: List<Titolo>, filtroIniziale: Tipo?, onApri: (Titolo) -> Unit, onChiudi: () -> Unit) {
+private fun FoglioStasera(
+    titoli: List<Titolo>,
+    daiCompletati: Boolean,
+    filtroIniziale: Tipo?,
+    onApri: (Titolo) -> Unit,
+    onChiudi: () -> Unit
+) {
     val colori = MaterialTheme.colorScheme
     val ora = remember { System.currentTimeMillis() }
-    fun candidati(f: Tipo?) = wishlist.filter { !it.inUscita(ora) && (f == null || it.tipo == f) }
+    // gia = true: tra i titoli già visti o letti; false: dalla wishlist (senza quelli non ancora usciti)
+    fun candidatiDa(f: Tipo?, gia: Boolean) = titoli.filter {
+        (if (gia) it.completato else !it.completato && !it.inUscita(ora)) && (f == null || it.tipo == f)
+    }
 
+    // Parte dalla scheda in cui ti trovi; se lì non c'è nulla da pescare, usa l'altra
+    var gia by remember { mutableStateOf(if (candidatiDa(null, daiCompletati).isNotEmpty()) daiCompletati else !daiCompletati) }
+    fun candidati(f: Tipo?) = candidatiDa(f, gia)
     var filtro by remember { mutableStateOf(filtroIniziale?.takeIf { candidati(it).isNotEmpty() }) }
     var giro by remember { mutableIntStateOf(0) }
     var mostrato by remember { mutableStateOf<Titolo?>(null) }
@@ -1618,7 +1631,7 @@ private fun FoglioStasera(wishlist: List<Titolo>, filtroIniziale: Tipo?, onApri:
     )
 
     // Le copertine girano sempre più lente, poi si fermano su un titolo
-    LaunchedEffect(giro, filtro) {
+    LaunchedEffect(giro, filtro, gia) {
         val lista = candidati(filtro)
         val precedente = scelto
         scelto = null
@@ -1643,17 +1656,35 @@ private fun FoglioStasera(wishlist: List<Titolo>, filtroIniziale: Tipo?, onApri:
         containerColor = colori.surface
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 18.dp)) {
+            val ri = if (gia) "ri" else ""
             Text(
-                if (filtro == Tipo.LIBRO) "Cosa leggo stasera?" else "Cosa guardo stasera?",
+                if (filtro == Tipo.LIBRO) "Cosa ${ri}leggo stasera?" else "Cosa ${ri}guardo stasera?",
                 fontFamily = Bricolage,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 22.sp
             )
             Text(
-                "Lascia scegliere a Tally dalla tua wishlist",
+                if (gia) "Lascia scegliere a Tally tra quelli che hai già visto o letto"
+                else "Lascia scegliere a Tally dalla tua wishlist",
                 fontSize = 13.sp,
                 color = colori.onSurfaceVariant
             )
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                listOf(false to "Dalla wishlist", true to "Già visti o letti").forEachIndexed { i, (valore, etichetta) ->
+                    SegmentedButton(
+                        selected = gia == valore,
+                        onClick = {
+                            if (gia != valore) {
+                                gia = valore
+                                if (filtro != null && candidati(filtro).isEmpty()) filtro = null
+                            }
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                        icon = {},
+                        label = { Text(etichetta, maxLines = 1) }
+                    )
+                }
+            }
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(top = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
