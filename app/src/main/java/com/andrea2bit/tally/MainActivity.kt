@@ -765,8 +765,10 @@ private fun RigaTitolo(t: Titolo, onClick: () -> Unit, onCompleta: () -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
+                // Altezza fissa: tutte le righe uguali, qualunque cosa contengano
+                .height(108.dp)
                 .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Copertina(t.nome, t.tipo, t.posterUrl, 50.dp, 68.dp, sbiadita = !t.completato)
@@ -774,7 +776,9 @@ private fun RigaTitolo(t: Titolo, onClick: () -> Unit, onCompleta: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(t.nome, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val sotto = sottotitolo(t.autore, t.anno)
-                if (sotto.isNotEmpty()) Text(sotto, fontSize = 13.sp, color = colori.onSurfaceVariant)
+                if (sotto.isNotEmpty()) {
+                    Text(sotto, fontSize = 13.sp, color = colori.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (t.completato && t.voto > 0) {
                         Text(stelle(t.voto), color = extra.stella, fontSize = 14.sp, letterSpacing = 1.sp)
@@ -787,9 +791,9 @@ private fun RigaTitolo(t: Titolo, onClick: () -> Unit, onCompleta: () -> Unit) {
                                 Icon(Icons.Filled.Notifications, contentDescription = "Avviso attivo", tint = colori.primary, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
                             }
-                            Text("Esce il ${dataBreve(uscita)}", fontSize = 13.sp, color = colori.primary, fontWeight = FontWeight.SemiBold)
+                            Text("Esce il ${dataBreve(uscita)}", fontSize = 13.sp, color = colori.primary, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
-                        !t.completato -> Text(t.tipo.verboWish, fontSize = 13.sp, color = colori.onSurfaceVariant)
+                        !t.completato -> Text(t.tipo.verboWish, fontSize = 13.sp, color = colori.onSurfaceVariant, maxLines = 1)
                     }
                 }
             }
