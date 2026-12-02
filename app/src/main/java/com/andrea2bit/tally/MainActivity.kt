@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
@@ -428,8 +429,7 @@ fun SchermataPrincipale(archivio: Archivio) {
                 salvaTutto()
                 modulo = null
             },
-            onElimina = { t -> modulo = null; elimina(t) },
-            onCondividi = { t -> modulo = null; daCondividere = t }
+            onElimina = { t -> modulo = null; elimina(t) }
         )
     }
 
@@ -742,8 +742,6 @@ private fun RigaTitolo(t: Titolo, onClick: () -> Unit, onCompleta: () -> Unit) {
                     }
                     val uscita = t.uscita
                     when {
-                        t.completato && t.dataCompletamento != null ->
-                            Text("${t.tipo.verbo} il ${dataBreve(t.dataCompletamento)}", fontSize = 13.sp, color = colori.onSurfaceVariant)
                         t.inUscita() && uscita != null -> {
                             if (t.avviso) {
                                 Icon(Icons.Filled.Notifications, contentDescription = "Avviso attivo", tint = colori.primary, modifier = Modifier.size(14.dp))
@@ -753,9 +751,6 @@ private fun RigaTitolo(t: Titolo, onClick: () -> Unit, onCompleta: () -> Unit) {
                         }
                         !t.completato -> Text(t.tipo.verboWish, fontSize = 13.sp, color = colori.onSurfaceVariant)
                     }
-                }
-                if (t.nota.isNotBlank()) {
-                    Text(t.nota, fontSize = 14.sp, color = colori.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (!t.completato) {
@@ -792,8 +787,7 @@ private fun FoglioModulo(
     completatoPredefinito: Boolean,
     onChiudi: () -> Unit,
     onSalva: (Titolo) -> Unit,
-    onElimina: (Titolo) -> Unit,
-    onCondividi: (Titolo) -> Unit
+    onElimina: (Titolo) -> Unit
 ) {
     val context = LocalContext.current
     val colori = MaterialTheme.colorScheme
@@ -898,11 +892,6 @@ private fun FoglioModulo(
                     fontSize = 22.sp,
                     modifier = Modifier.weight(1f)
                 )
-                if (iniziale != null) {
-                    IconButton(onClick = { onCondividi(corrente()) }) {
-                        Icon(Icons.Filled.Share, contentDescription = "Condividi questo titolo", tint = colori.onSurfaceVariant)
-                    }
-                }
             }
 
             Etichetta("Titolo")
@@ -1436,11 +1425,9 @@ private fun FoglioDettaglio(
                         fontSize = 14.sp,
                         color = colori.onSurfaceVariant
                     )
-                    else -> Row(
-                        Modifier
-                            .padding(horizontal = 0.dp)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    else -> FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         disp.abbonamento.forEach { nome -> Piattaforma(nome) }
                     }
@@ -1452,7 +1439,9 @@ private fun FoglioDettaglio(
                     Icon(Icons.Filled.Share, contentDescription = "Condividi questo titolo", tint = colori.onSurfaceVariant)
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { onModifica(t) }) { Text("Modifica", fontWeight = FontWeight.Bold) }
+                IconButton(onClick = { onModifica(t) }) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Modifica questo titolo", tint = colori.onSurfaceVariant)
+                }
                 if (!t.completato && !t.inUscita()) {
                     Spacer(Modifier.width(8.dp))
                     Button(onClick = { onSegnaFatto(t) }) { Text("Segna come ${t.tipo.passato}", fontWeight = FontWeight.Bold) }
