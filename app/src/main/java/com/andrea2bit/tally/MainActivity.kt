@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -1151,10 +1152,19 @@ private fun FoglioModulo(
             Etichetta("Note")
             OutlinedTextField(
                 value = nota,
-                onValueChange = { nota = it },
+                onValueChange = { nota = it.take(MAX_COMMENTO) },
                 placeholder = { Text("Facoltative") },
                 minLines = 2,
                 shape = RoundedCornerShape(12.dp),
+                supportingText = {
+                    Text(
+                        "${nota.length}/$MAX_COMMENTO",
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.End,
+                        color = if (nota.length >= MAX_COMMENTO - 20) colori.error else colori.onSurfaceVariant,
+                        fontWeight = if (nota.length >= MAX_COMMENTO - 20) FontWeight.SemiBold else FontWeight.Normal
+                    )
+                },
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -1373,8 +1383,10 @@ private fun FoglioDettaglio(
                 }
             }
 
-            // Il tuo stato
-            Column(
+            // Il tuo stato: voto e commento (niente data, che non è affidabile)
+            val haVoto = t.completato && t.voto > 0
+            val haStato = haVoto || !t.completato || t.nota.isNotBlank()
+            if (haStato) Column(
                 Modifier
                     .padding(top = 16.dp)
                     .fillMaxWidth()
@@ -1384,13 +1396,11 @@ private fun FoglioDettaglio(
             ) {
                 val uscita = t.uscita
                 when {
-                    t.completato -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (t.voto > 0) {
-                            Text(stelle(t.voto), color = extra.stella, fontSize = 16.sp, letterSpacing = 1.sp)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text("${t.tipo.verbo} il ${dataBreve(t.dataCompletamento ?: t.dataAggiunta)}", fontSize = 14.sp)
+                    haVoto -> {
+                        EtichettaStato("Il tuo voto")
+                        Text(stelle(t.voto), color = extra.stella, fontSize = 24.sp, letterSpacing = 3.sp, lineHeight = 26.sp)
                     }
+                    t.completato -> {}
                     t.inUscita() && uscita != null -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (t.avviso) {
@@ -1404,7 +1414,39 @@ private fun FoglioDettaglio(
                     else -> Text("Nella tua lista ${t.tipo.verboWish.lowercase()}", fontSize = 14.sp)
                 }
                 if (t.nota.isNotBlank()) {
-                    Text("“${t.nota}”", fontSize = 14.sp, color = colori.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                    if (haVoto || !t.completato) {
+                        HorizontalDivider(color = colori.outlineVariant, modifier = Modifier.padding(vertical = 12.dp))
+                    }
+                    EtichettaStato("Il tuo commento")
+                    // Commenti lunghi: al massimo 3 righe, poi "Mostra tutto"
+                    var aperto by remember(t.id) { mutableStateOf(false) }
+                    var tagliato by remember(t.id) { mutableStateOf(false) }
+                    Row(Modifier.height(IntrinsicSize.Min)) {
+                        Box(Modifier.width(3.dp).fillMaxHeight().background(colori.primary))
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            t.nota,
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp,
+                            fontStyle = FontStyle.Italic,
+                            maxLines = if (aperto) Int.MAX_VALUE else 3,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { if (!aperto) tagliato = it.hasVisualOverflow },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (tagliato || aperto) {
+                        Text(
+                            if (aperto) "Mostra meno" else "Mostra tutto",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colori.primary,
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { aperto = !aperto }
+                        )
+                    }
                 }
             }
 
@@ -1530,6 +1572,19 @@ private fun Piattaforma(nome: String) {
         Spacer(Modifier.width(8.dp))
         Text(nome, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
+}
+
+private const val MAX_COMMENTO = 280
+
+@Composable
+private fun EtichettaStato(testo: String) {
+    Text(
+        testo,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = 4.dp)
+    )
 }
 
 // ---------- Avviso con "Annulla" ----------
