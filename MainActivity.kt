@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 
 package com.andrea2bit.tally
 
@@ -15,6 +15,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
@@ -44,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -75,8 +79,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Avvisi.creaCanale(this)
-        Avvisi.pianifica(this)
         val archivio = Archivio(applicationContext)
+        Avvisi.pianifica(this, archivio.carica())
         setContent {
             TemaApp {
                 SchermataPrincipale(archivio)
@@ -144,10 +148,15 @@ fun SchermataPrincipale(archivio: Archivio) {
     var mostraCaffe by remember { mutableStateOf(false) }
     var mostraInfo by remember { mutableStateOf(false) }
     var aggiornamento by remember { mutableStateOf<Aggiornamento?>(null) }
+    var dettaglio by remember { mutableStateOf<Titolo?>(null) }
+    var mostraStasera by remember { mutableStateOf(false) }
     var controllando by remember { mutableStateOf(false) }
     var esitoControllo by remember { mutableStateOf<Esito?>(null) }
 
-    fun salvaTutto() = archivio.salva(titoli.toList())
+    fun salvaTutto() {
+        archivio.salva(titoli.toList())
+        Avvisi.pianifica(context, titoli.toList())
+    }
 
     /** Esegue un'azione e offre "Annulla" per qualche secondo. */
     fun conAnnulla(messaggio: String, azione: () -> Unit) {
@@ -364,6 +373,10 @@ fun SchermataPrincipale(archivio: Archivio) {
                 }
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
+                    val ora = System.currentTimeMillis()
+                    if (scheda == 1 && query.isBlank() && titoli.count { !it.completato && !it.inUscita(ora) } >= 2) {
+                        item(key = "stasera") { BannerStasera { mostraStasera = true } }
+                    }
                     items(visibili, key = { it.id }) { t ->
                         val stato = rememberSwipeToDismissBoxState(
                             confirmValueChange = { valore ->
@@ -382,7 +395,7 @@ fun SchermataPrincipale(archivio: Archivio) {
                         ) {
                             RigaTitolo(
                                 t = t,
-                                onClick = { modulo = StatoModulo(t, false) },
+                                onClick = { dettaglio = t },
                                 onCompleta = {
                                     modulo = StatoModulo(
                                         t.copy(completato = true, dataCompletamento = System.currentTimeMillis()),
@@ -416,6 +429,35 @@ fun SchermataPrincipale(archivio: Archivio) {
     }
 
     daCondividere?.let { t -> FoglioCondividi(t) { daCondividere = null } }
+
+    dettaglio?.let { t ->
+        FoglioDettaglio(
+            titolo = t,
+            onAggiorna = { nuovo ->
+                val i = titoli.indexOfFirst { it.id == nuovo.id }
+                if (i >= 0) {
+                    titoli[i] = nuovo
+                    salvaTutto()
+                }
+            },
+            onModifica = { attuale -> dettaglio = null; modulo = StatoModulo(attuale, false) },
+            onSegnaFatto = { attuale ->
+                dettaglio = null
+                modulo = StatoModulo(attuale.copy(completato = true, dataCompletamento = System.currentTimeMillis()), true)
+            },
+            onCondividi = { attuale -> dettaglio = null; daCondividere = attuale },
+            onChiudi = { dettaglio = null }
+        )
+    }
+
+    if (mostraStasera) {
+        FoglioStasera(
+            wishlist = titoli.filter { !it.completato },
+            filtroIniziale = filtro,
+            onApri = { t -> mostraStasera = false; dettaglio = t },
+            onChiudi = { mostraStasera = false }
+        )
+    }
 
     aggiornamento?.let { agg ->
         DialogoAggiornamento(agg, snackbar) { aggiornamento = null }
@@ -482,11 +524,20 @@ fun SchermataPrincipale(archivio: Archivio) {
             containerColor = colori.surface,
             title = { Text("Tally ${BuildConfig.VERSION_NAME}") },
             text = {
-                Text(
-                    "Tieni traccia di film, libri e serie TV.\n\n" +
-                        "Dati e copertine di film e serie da TMDB. Questo prodotto usa l’API di TMDB ma non è approvato né certificato da TMDB.\n\n" +
-                        "Dati e copertine dei libri da Google Books e Open Library."
-                )
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Tieni traccia di film, libri e serie TV.")
+                    listOf(
+                        "TMDB" to "Dati, copertine e date di uscita di film e serie. Questo prodotto usa l’API di TMDB ma non è approvato né certificato da TMDB.",
+                        "JustWatch" to "Dove vedere film e serie in Italia, tramite TMDB.",
+                        "Google Books" to "Dati e copertine dei libri.",
+                        "Open Library" to "Dati e copertine dei libri non trovati su Google Books.",
+                        "Caratteri" to "Figtree e Bricolage Grotesque, con licenza SIL Open Font License."
+                    ).forEach { (fonte, descrizione) ->
+                        Spacer(Modifier.height(12.dp))
+                        Text(fonte, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(descrizione, fontSize = 13.sp, color = colori.onSurfaceVariant)
+                    }
+                }
             },
             confirmButton = { TextButton(onClick = { mostraInfo = false }) { Text("Chiudi", fontWeight = FontWeight.Bold) } }
         )
@@ -754,6 +805,8 @@ private fun FoglioModulo(
     var posterUrl by remember { mutableStateOf(iniziale?.posterUrl) }
     var uscita by remember { mutableStateOf(iniziale?.uscita) }
     var avviso by remember { mutableStateOf(iniziale?.avviso ?: false) }
+    var rif by remember { mutableStateOf(iniziale?.rif) }
+    var info by remember { mutableStateOf(iniziale?.info ?: Info()) }
     var scelto by remember { mutableStateOf(iniziale != null && (iniziale.posterUrl != null || iniziale.anno != null)) }
     var nascondiRicerca by remember { mutableStateOf(segnaCompletato) }
     var risultati by remember { mutableStateOf<List<Risultato>>(emptyList()) }
@@ -770,6 +823,7 @@ private fun FoglioModulo(
 
     fun togliScelta() {
         scelto = false; posterUrl = null; anno = null; autore = ""; uscita = null; avviso = false
+        rif = null; info = Info()
     }
 
     fun corrente(): Titolo {
@@ -785,6 +839,8 @@ private fun FoglioModulo(
             posterUrl = posterUrl,
             uscita = uscita,
             avviso = !completato && avviso,
+            rif = rif,
+            info = info,
             dataCompletamento = if (completato) (base.dataCompletamento ?: System.currentTimeMillis()) else null
         )
     }
@@ -913,13 +969,15 @@ private fun FoglioModulo(
                                 .clickable {
                                     nome = r.nome; anno = r.anno; autore = r.autore; posterUrl = r.posterUrl
                                     uscita = r.uscita; avviso = r.uscita != null; scelto = true
+                                    rif = r.rif; info = r.info
                                     if (avviso) chiediPermessoNotifiche()
-                                    val tipoScelto = tipo
-                                    if (r.tmdbId != null) scope.launch {
-                                        val d = Ricerca.dettagli(r, tipoScelto)
-                                        if (scelto && posterUrl == r.posterUrl && nome == r.nome) {
-                                            autore = d.autore
-                                            if (d.uscita != null) uscita = d.uscita
+                                    val rifScelto = r.rif
+                                    if (rifScelto != null && rifScelto.startsWith("tmdb:")) scope.launch {
+                                        val d = Ricerca.dettagliDaRif(rifScelto)
+                                        if (d != null && scelto && rif == rifScelto) {
+                                            if (d.autore.isNotBlank()) autore = d.autore
+                                            if (d.uscita != null) { uscita = d.uscita; avviso = true }
+                                            info = d.info
                                         }
                                     }
                                 }
@@ -947,16 +1005,6 @@ private fun FoglioModulo(
                             .fillMaxWidth()
                             .clickable { nascondiRicerca = true }
                             .padding(12.dp)
-                    )
-                    Text(
-                        if (tipo == Tipo.LIBRO) "Dati e copertine da Google Books e Open Library."
-                        else "Dati e copertine da TMDB. Questo prodotto usa l’API di TMDB ma non è approvato né certificato da TMDB.",
-                        fontSize = 11.sp,
-                        color = colori.onSurfaceVariant,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(colori.surfaceVariant)
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
             }
@@ -1011,11 +1059,32 @@ private fun FoglioModulo(
                     })
                 }
                 if (avviso) {
-                    Text(
-                        "Riceverai una notifica il giorno dell’uscita.",
-                        fontSize = 12.sp,
-                        color = colori.onSurfaceVariant
-                    )
+                    // Si ricontrolla ogni volta che il pannello si ridisegna (es. tornando dalle impostazioni)
+                    var attive by remember { mutableStateOf(Avvisi.notificheAttive(context)) }
+                    LaunchedEffect(avviso) {
+                        while (true) { attive = Avvisi.notificheAttive(context); delay(1000) }
+                    }
+                    if (attive) {
+                        Text(
+                            "Riceverai una notifica alle 9 del giorno dell’uscita.",
+                            fontSize = 12.sp,
+                            color = colori.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = { Avvisi.invia(context, corrente(), prova = true) },
+                            contentPadding = PaddingValues(horizontal = 0.dp)
+                        ) { Text("Invia una notifica di prova", fontWeight = FontWeight.Bold) }
+                    } else {
+                        Text(
+                            "Le notifiche di Tally sono disattivate: l’avviso non potrà arrivare.",
+                            fontSize = 12.sp,
+                            color = colori.error
+                        )
+                        TextButton(
+                            onClick = { Avvisi.apriImpostazioniNotifiche(context) },
+                            contentPadding = PaddingValues(horizontal = 0.dp)
+                        ) { Text("Attiva le notifiche", fontWeight = FontWeight.Bold) }
+                    }
                 }
             }
 
@@ -1177,6 +1246,323 @@ private fun FoglioCondividi(t: Titolo, onChiudi: () -> Unit) {
                         }
                     }
                 ) { Text("Condividi", fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
+// ---------- Scheda di dettaglio ----------
+
+@Composable
+private fun FoglioDettaglio(
+    titolo: Titolo,
+    onAggiorna: (Titolo) -> Unit,
+    onModifica: (Titolo) -> Unit,
+    onSegnaFatto: (Titolo) -> Unit,
+    onCondividi: (Titolo) -> Unit,
+    onChiudi: () -> Unit
+) {
+    val colori = MaterialTheme.colorScheme
+    val extra = LocalColoriExtra.current
+    var t by remember { mutableStateOf(titolo) }
+    var dove by remember { mutableStateOf<Disponibilita?>(null) }
+    var caricamento by remember { mutableStateOf(true) }
+
+    // Completa i dettagli (e li salva) e chiede dove vederlo
+    LaunchedEffect(titolo.id) {
+        val rif = t.rif ?: Ricerca.trovaRif(t)
+        if (rif != null) {
+            val d = Ricerca.dettagliDaRif(rif)
+            val aggiornato = if (d != null) {
+                t.copy(
+                    rif = rif,
+                    autore = t.autore.ifBlank { d.autore },
+                    info = d.info.copy(trama = d.info.trama.ifBlank { t.info.trama })
+                )
+            } else t.copy(rif = rif)
+            if (aggiornato != t) {
+                t = aggiornato
+                onAggiorna(aggiornato)
+            }
+            if (t.tipo != Tipo.LIBRO) dove = Ricerca.disponibilita(rif)
+        }
+        caricamento = false
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onChiudi,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colori.surface
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 18.dp)
+        ) {
+            Row(verticalAlignment = Alignment.Top) {
+                Copertina(t.nome, t.tipo, t.posterUrl, 96.dp, 131.dp)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(t.nome, fontFamily = Bricolage, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 26.sp)
+                    val sotto = sottotitolo(t.autore, t.anno)
+                    if (sotto.isNotEmpty()) Text(sotto, fontSize = 13.sp, color = colori.onSurfaceVariant)
+                    val fatti = t.fatti()
+                    if (fatti.isNotEmpty()) {
+                        Text(fatti, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    if (t.info.generi.isNotEmpty()) {
+                        FlowRow(
+                            Modifier.padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            t.info.generi.forEach { g ->
+                                Text(
+                                    g,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colori.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(colori.surfaceVariant)
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Il tuo stato
+            Column(
+                Modifier
+                    .padding(top = 16.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colori.surfaceVariant)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                val uscita = t.uscita
+                when {
+                    t.completato -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (t.voto > 0) {
+                            Text(stelle(t.voto), color = extra.stella, fontSize = 16.sp, letterSpacing = 1.sp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text("${t.tipo.verbo} il ${dataBreve(t.dataCompletamento ?: t.dataAggiunta)}", fontSize = 14.sp)
+                    }
+                    t.inUscita() && uscita != null -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (t.avviso) {
+                                Icon(Icons.Filled.Notifications, contentDescription = null, tint = colori.primary, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            Text("Esce il ${dataLunga(uscita)}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colori.primary)
+                        }
+                        if (t.avviso) Text("Riceverai una notifica il giorno dell’uscita.", fontSize = 14.sp)
+                    }
+                    else -> Text("Nella tua lista ${t.tipo.verboWish.lowercase()}", fontSize = 14.sp)
+                }
+                if (t.nota.isNotBlank()) {
+                    Text("“${t.nota}”", fontSize = 14.sp, color = colori.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+
+            // Trama
+            Text(
+                when {
+                    t.info.trama.isNotBlank() -> t.info.trama
+                    caricamento -> "Carico i dettagli…"
+                    else -> "Trama non disponibile."
+                },
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                color = if (t.info.trama.isNotBlank()) colori.onSurface else colori.onSurfaceVariant,
+                modifier = Modifier.padding(top = 16.dp)
+            )
+
+            // Dove vederlo (film e serie)
+            val disp = dove
+            if (t.tipo != Tipo.LIBRO && disp != null) {
+                Text(
+                    "Dove vederlo in Italia",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colori.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 18.dp, bottom = 8.dp)
+                )
+                if (disp.vuota) {
+                    Text("Al momento non risulta disponibile in Italia.", fontSize = 14.sp, color = colori.onSurfaceVariant)
+                } else {
+                    listOf(
+                        "In abbonamento" to disp.abbonamento,
+                        "Gratis" to disp.gratis,
+                        "Noleggio" to disp.noleggio,
+                        "Acquisto" to disp.acquisto
+                    ).filter { it.second.isNotEmpty() }.forEach { (etichetta, piattaforme) ->
+                        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.Top) {
+                            Text(
+                                etichetta,
+                                fontSize = 13.sp,
+                                color = colori.onSurfaceVariant,
+                                modifier = Modifier.width(100.dp).padding(top = 6.dp)
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                piattaforme.forEach { nome ->
+                                    Text(
+                                        nome,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .border(1.5.dp, colori.outlineVariant, RoundedCornerShape(10.dp))
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onCondividi(t) }) {
+                    Icon(Icons.Filled.Share, contentDescription = "Condividi questo titolo", tint = colori.onSurfaceVariant)
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { onModifica(t) }) { Text("Modifica", fontWeight = FontWeight.Bold) }
+                if (!t.completato && !t.inUscita()) {
+                    Spacer(Modifier.width(8.dp))
+                    Button(onClick = { onSegnaFatto(t) }) { Text("Segna come ${t.tipo.passato}", fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+    }
+}
+
+// ---------- Cosa guardo stasera? ----------
+
+@Composable
+private fun BannerStasera(onClick: () -> Unit) {
+    val colori = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(colori.primaryContainer)
+            .clickable(onClick = onClick)
+            .padding(start = 14.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("🎲", fontSize = 26.sp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Cosa guardo stasera?", fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = colori.primary)
+            Text("Lascia scegliere a Tally dalla tua wishlist", fontSize = 13.sp, color = colori.onSurface.copy(alpha = 0.75f))
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colori.primary)
+    }
+}
+
+@Composable
+private fun FoglioStasera(wishlist: List<Titolo>, filtroIniziale: Tipo?, onApri: (Titolo) -> Unit, onChiudi: () -> Unit) {
+    val colori = MaterialTheme.colorScheme
+    val ora = remember { System.currentTimeMillis() }
+    fun candidati(f: Tipo?) = wishlist.filter { !it.inUscita(ora) && (f == null || it.tipo == f) }
+
+    var filtro by remember { mutableStateOf(filtroIniziale?.takeIf { candidati(it).isNotEmpty() }) }
+    var giro by remember { mutableIntStateOf(0) }
+    var mostrato by remember { mutableStateOf<Titolo?>(null) }
+    var scelto by remember { mutableStateOf<Titolo?>(null) }
+    val scala by animateFloatAsState(
+        targetValue = if (scelto != null) 1f else 0.9f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 400f),
+        label = "atterraggio"
+    )
+
+    // Le copertine girano sempre più lente, poi si fermano su un titolo
+    LaunchedEffect(giro, filtro) {
+        val lista = candidati(filtro)
+        val precedente = scelto
+        scelto = null
+        if (lista.isEmpty()) {
+            mostrato = null
+            return@LaunchedEffect
+        }
+        val finale = lista.filter { it.id != precedente?.id }.ifEmpty { lista }.random()
+        if (lista.size > 1) {
+            for (passo in 1 until 14) {
+                mostrato = lista.random()
+                delay((45 + passo * passo * 1.8).toLong())
+            }
+        }
+        mostrato = finale
+        scelto = finale
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onChiudi,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colori.surface
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 18.dp)) {
+            Text(
+                if (filtro == Tipo.LIBRO) "Cosa leggo stasera?" else "Cosa guardo stasera?",
+                fontFamily = Bricolage,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 22.sp
+            )
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ChipFiltro("Tutti", filtro == null) { filtro = null }
+                Tipo.entries.filter { candidati(it).isNotEmpty() }.forEach { tipo ->
+                    ChipFiltro("${tipo.emoji} ${tipo.etichetta}", filtro == tipo) { filtro = tipo }
+                }
+            }
+
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = 290.dp).padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                val m = mostrato
+                if (m == null) {
+                    Text("Nessun titolo disponibile con questo filtro.", color = colori.onSurfaceVariant)
+                } else {
+                    Box(Modifier.scale(if (scelto != null) scala else 1f)) {
+                        Copertina(m.nome, m.tipo, m.posterUrl, 116.dp, 158.dp)
+                    }
+                    Text(
+                        m.nome,
+                        fontFamily = Bricolage,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 24.sp,
+                        lineHeight = 27.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 16.dp)
+                    )
+                    val sotto = sottotitolo(m.autore, m.anno)
+                    if (sotto.isNotEmpty()) Text(sotto, fontSize = 13.sp, color = colori.onSurfaceVariant, textAlign = TextAlign.Center)
+                    val fatti = if (scelto != null) m.fatti() else ""
+                    if (fatti.isNotEmpty()) {
+                        Text(fatti, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colori.primary, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                TextButton(enabled = scelto != null, onClick = { giro++ }) { Text("Pesca ancora", fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.width(8.dp))
+                Button(enabled = scelto != null, onClick = { scelto?.let(onApri) }) { Text("Apri la scheda", fontWeight = FontWeight.Bold) }
             }
         }
     }
