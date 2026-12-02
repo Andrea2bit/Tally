@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
@@ -63,6 +62,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -249,6 +249,17 @@ fun SchermataPrincipale(archivio: Archivio) {
                 }) {
                     Icon(Icons.Filled.Search, contentDescription = "Cerca nei tuoi titoli", tint = colori.onSurfaceVariant)
                 }
+                // Dado di "Cosa guardo stasera?": solo nella Wishlist
+                val ora = System.currentTimeMillis()
+                if (scheda == 1 && titoli.any { !it.completato && !it.inUscita(ora) }) {
+                    IconButton(onClick = { mostraStasera = true }) {
+                        Icon(
+                            painterResource(R.drawable.ic_dado),
+                            contentDescription = "Cosa guardo stasera?",
+                            tint = colori.onSurfaceVariant
+                        )
+                    }
+                }
                 Box {
                     IconButton(onClick = { menuAperto = true }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "Altre opzioni", tint = colori.onSurfaceVariant)
@@ -388,10 +399,6 @@ fun SchermataPrincipale(archivio: Archivio) {
                 }
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
-                    val ora = System.currentTimeMillis()
-                    if (scheda == 1 && query.isBlank() && titoli.count { !it.completato && !it.inUscita(ora) } >= 2) {
-                        item(key = "stasera") { BannerStasera { mostraStasera = true } }
-                    }
                     items(visibili, key = { it.id }) { t ->
                         val stato = rememberSwipeToDismissBoxState(
                             confirmValueChange = { valore ->
@@ -1595,29 +1602,6 @@ private fun SchedaAvviso(avviso: AvvisoAnnulla, dati: SnackbarData) {
 // ---------- Cosa guardo stasera? ----------
 
 @Composable
-private fun BannerStasera(onClick: () -> Unit) {
-    val colori = MaterialTheme.colorScheme
-    Row(
-        Modifier
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(colori.primaryContainer)
-            .clickable(onClick = onClick)
-            .padding(start = 14.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("🎲", fontSize = 26.sp)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text("Cosa guardo stasera?", fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = colori.primary)
-            Text("Lascia scegliere a Tally dalla tua wishlist", fontSize = 13.sp, color = colori.onSurface.copy(alpha = 0.75f))
-        }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colori.primary)
-    }
-}
-
-@Composable
 private fun FoglioStasera(wishlist: List<Titolo>, filtroIniziale: Tipo?, onApri: (Titolo) -> Unit, onChiudi: () -> Unit) {
     val colori = MaterialTheme.colorScheme
     val ora = remember { System.currentTimeMillis() }
@@ -1664,6 +1648,11 @@ private fun FoglioStasera(wishlist: List<Titolo>, filtroIniziale: Tipo?, onApri:
                 fontFamily = Bricolage,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 22.sp
+            )
+            Text(
+                "Lascia scegliere a Tally dalla tua wishlist",
+                fontSize = 13.sp,
+                color = colori.onSurfaceVariant
             )
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(top = 12.dp),
