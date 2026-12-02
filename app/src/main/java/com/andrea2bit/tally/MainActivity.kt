@@ -16,7 +16,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -79,8 +84,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Avvisi.creaCanale(this)
-        Avvisi.pianifica(this)
         val archivio = Archivio(applicationContext)
+        Avvisi.pianifica(this, archivio.carica())
         setContent {
             TemaApp {
                 SchermataPrincipale(archivio)
@@ -153,7 +158,10 @@ fun SchermataPrincipale(archivio: Archivio) {
     var controllando by remember { mutableStateOf(false) }
     var esitoControllo by remember { mutableStateOf<Esito?>(null) }
 
-    fun salvaTutto() = archivio.salva(titoli.toList())
+    fun salvaTutto() {
+        archivio.salva(titoli.toList())
+        Avvisi.pianifica(context, titoli.toList())
+    }
 
     /** Esegue un'azione e offre "Annulla" per qualche secondo. */
     fun conAnnulla(messaggio: String, azione: () -> Unit) {
@@ -1056,11 +1064,32 @@ private fun FoglioModulo(
                     })
                 }
                 if (avviso) {
-                    Text(
-                        "Riceverai una notifica il giorno dell’uscita.",
-                        fontSize = 12.sp,
-                        color = colori.onSurfaceVariant
-                    )
+                    // Si ricontrolla ogni volta che il pannello si ridisegna (es. tornando dalle impostazioni)
+                    var attive by remember { mutableStateOf(Avvisi.notificheAttive(context)) }
+                    LaunchedEffect(avviso) {
+                        while (true) { attive = Avvisi.notificheAttive(context); delay(1000) }
+                    }
+                    if (attive) {
+                        Text(
+                            "Riceverai una notifica alle 9 del giorno dell’uscita.",
+                            fontSize = 12.sp,
+                            color = colori.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = { Avvisi.invia(context, corrente(), prova = true) },
+                            contentPadding = PaddingValues(horizontal = 0.dp)
+                        ) { Text("Invia una notifica di prova", fontWeight = FontWeight.Bold) }
+                    } else {
+                        Text(
+                            "Le notifiche di Tally sono disattivate: l’avviso non potrà arrivare.",
+                            fontSize = 12.sp,
+                            color = colori.error
+                        )
+                        TextButton(
+                            onClick = { Avvisi.apriImpostazioniNotifiche(context) },
+                            contentPadding = PaddingValues(horizontal = 0.dp)
+                        ) { Text("Attiva le notifiche", fontWeight = FontWeight.Bold) }
+                    }
                 }
             }
 
@@ -1346,62 +1375,74 @@ private fun FoglioDettaglio(
                 }
             }
 
-            // Trama
-            Text(
-                when {
-                    t.info.trama.isNotBlank() -> t.info.trama
-                    caricamento -> "Carico i dettagli…"
-                    else -> "Trama non disponibile."
-                },
-                fontSize = 15.sp,
-                lineHeight = 22.sp,
-                color = if (t.info.trama.isNotBlank()) colori.onSurface else colori.onSurfaceVariant,
-                modifier = Modifier.padding(top = 16.dp)
-            )
+            // Trama: 4 righe, con "Mostra tutto" solo se il testo è davvero tagliato
+            when {
+                t.info.trama.isNotBlank() -> {
+                    var aperta by remember(t.id) { mutableStateOf(false) }
+                    var tagliata by remember(t.id) { mutableStateOf(false) }
+                    Text(
+                        t.info.trama,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                        maxLines = if (aperta) Int.MAX_VALUE else 4,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!aperta) tagliata = it.hasVisualOverflow },
+                        modifier = Modifier.padding(top = 16.dp)
+                    )
+                    if (tagliata || aperta) {
+                        Text(
+                            if (aperta) "Mostra meno" else "Mostra tutto",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colori.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { aperta = !aperta }
+                                .padding(vertical = 6.dp)
+                        )
+                    }
+                }
+                caricamento -> Column(Modifier.padding(top = 18.dp)) {
+                    BloccoCaricamento(Modifier.fillMaxWidth().height(14.dp))
+                    Spacer(Modifier.height(9.dp))
+                    BloccoCaricamento(Modifier.fillMaxWidth().height(14.dp))
+                    Spacer(Modifier.height(9.dp))
+                    BloccoCaricamento(Modifier.fillMaxWidth(0.7f).height(14.dp))
+                }
+                else -> Text(
+                    "Trama non disponibile.",
+                    fontSize = 15.sp,
+                    color = colori.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 16.dp)
+                )
+            }
 
-            // Dove vederlo (film e serie)
+            // In abbonamento (film e serie)
             val disp = dove
-            if (t.tipo != Tipo.LIBRO && disp != null) {
+            if (t.tipo != Tipo.LIBRO && (caricamento || disp != null)) {
                 Text(
-                    "Dove vederlo in Italia",
+                    "In abbonamento",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = colori.onSurfaceVariant,
                     modifier = Modifier.padding(top = 18.dp, bottom = 8.dp)
                 )
-                if (disp.vuota) {
-                    Text("Al momento non risulta disponibile in Italia.", fontSize = 14.sp, color = colori.onSurfaceVariant)
-                } else {
-                    listOf(
-                        "In abbonamento" to disp.abbonamento,
-                        "Gratis" to disp.gratis,
-                        "Noleggio" to disp.noleggio,
-                        "Acquisto" to disp.acquisto
-                    ).filter { it.second.isNotEmpty() }.forEach { (etichetta, piattaforme) ->
-                        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.Top) {
-                            Text(
-                                etichetta,
-                                fontSize = 13.sp,
-                                color = colori.onSurfaceVariant,
-                                modifier = Modifier.width(100.dp).padding(top = 6.dp)
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                piattaforme.forEach { nome ->
-                                    Text(
-                                        nome,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .border(1.5.dp, colori.outlineVariant, RoundedCornerShape(10.dp))
-                                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                                    )
-                                }
-                            }
-                        }
+                when {
+                    disp == null -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        repeat(3) { BloccoCaricamento(Modifier.size(110.dp, 40.dp), RoundedCornerShape(12.dp)) }
+                    }
+                    disp.abbonamento.isEmpty() -> Text(
+                        "Al momento non è incluso in nessun abbonamento in Italia.",
+                        fontSize = 14.sp,
+                        color = colori.onSurfaceVariant
+                    )
+                    else -> Row(
+                        Modifier
+                            .padding(horizontal = 0.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        disp.abbonamento.forEach { nome -> Piattaforma(nome) }
                     }
                 }
             }
@@ -1418,6 +1459,43 @@ private fun FoglioDettaglio(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BloccoCaricamento(modifier: Modifier, forma: androidx.compose.ui.graphics.Shape = RoundedCornerShape(8.dp)) {
+    val pulsazione = rememberInfiniteTransition(label = "caricamento")
+    val alfa by pulsazione.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.45f,
+        animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
+        label = "alfa"
+    )
+    Box(modifier.alpha(alfa).clip(forma).background(MaterialTheme.colorScheme.surfaceVariant))
+}
+
+@Composable
+private fun Piattaforma(nome: String) {
+    val colori = MaterialTheme.colorScheme
+    val tonalita = ((nome.hashCode() % 360) + 360) % 360
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.5.dp, colori.outlineVariant, RoundedCornerShape(12.dp))
+            .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(26.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(Color.hsl(tonalita.toFloat(), 0.55f, 0.42f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(nome.take(1).uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(nome, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
