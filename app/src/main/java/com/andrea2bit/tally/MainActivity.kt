@@ -16,6 +16,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -150,6 +152,7 @@ fun SchermataPrincipale(archivio: Archivio) {
     var ordineWishlist by rememberSaveable { mutableStateOf("aggiunti") }
     var modulo by remember { mutableStateOf<StatoModulo?>(null) }
     var daCondividere by remember { mutableStateOf<Titolo?>(null) }
+    var daEliminare by remember { mutableStateOf<Titolo?>(null) }
     var menuAperto by remember { mutableStateOf(false) }
     var mostraCaffe by remember { mutableStateOf(false) }
     var mostraInfo by remember { mutableStateOf(false) }
@@ -165,13 +168,13 @@ fun SchermataPrincipale(archivio: Archivio) {
     }
 
     /** Esegue un'azione e offre "Annulla" per qualche secondo. */
-    fun conAnnulla(messaggio: String, azione: () -> Unit) {
+    fun conAnnulla(azioneFatta: String, nome: String, azione: () -> Unit) {
         val copia = titoli.toList()
         azione()
         salvaTutto()
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            val esito = snackbar.showSnackbar(messaggio, actionLabel = "Annulla", duration = SnackbarDuration.Short)
+            val esito = snackbar.showSnackbar(AvvisoAnnulla(azioneFatta, nome))
             if (esito == SnackbarResult.ActionPerformed) {
                 titoli.clear()
                 titoli.addAll(copia)
@@ -180,13 +183,14 @@ fun SchermataPrincipale(archivio: Archivio) {
         }
     }
 
-    fun segnaFatto(t: Titolo) = conAnnulla("“${t.nome}” segnato come ${t.tipo.passato}") {
+    fun segnaFatto(t: Titolo) = conAnnulla("Segnato come ${t.tipo.passato}", t.nome) {
         val i = titoli.indexOfFirst { it.id == t.id }
         if (i >= 0) titoli[i] = t.copy(completato = true, dataCompletamento = System.currentTimeMillis(), avviso = false)
     }
 
-    fun elimina(t: Titolo) = conAnnulla("“${t.nome}” eliminato") {
-        titoli.removeAll { it.id == t.id }
+    /** Chiede conferma: l'eliminazione non si può annullare. */
+    fun elimina(t: Titolo) {
+        daEliminare = t
     }
 
     // Controllo degli aggiornamenti all'avvio
@@ -207,7 +211,12 @@ fun SchermataPrincipale(archivio: Archivio) {
 
     Scaffold(
         containerColor = colori.surface,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = {
+            SnackbarHost(snackbar) { dati ->
+                val avviso = dati.visuals as? AvvisoAnnulla
+                if (avviso != null) SchedaAvviso(avviso, dati) else Snackbar(dati)
+            }
+        },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { modulo = StatoModulo(null, false) },
@@ -387,7 +396,8 @@ fun SchermataPrincipale(archivio: Archivio) {
                         val stato = rememberSwipeToDismissBoxState(
                             confirmValueChange = { valore ->
                                 when (valore) {
-                                    SwipeToDismissBoxValue.EndToStart -> { elimina(t); true }
+                                    // La riga torna al suo posto e si chiede conferma
+                                    SwipeToDismissBoxValue.EndToStart -> { elimina(t); false }
                                     SwipeToDismissBoxValue.StartToEnd -> if (!t.completato) { segnaFatto(t); true } else false
                                     SwipeToDismissBoxValue.Settled -> false
                                 }
@@ -466,6 +476,28 @@ fun SchermataPrincipale(archivio: Archivio) {
 
     aggiornamento?.let { agg ->
         DialogoAggiornamento(agg, snackbar) { aggiornamento = null }
+    }
+
+    daEliminare?.let { t ->
+        AlertDialog(
+            onDismissRequest = { daEliminare = null },
+            containerColor = colori.surface,
+            title = { Text("Eliminare questo titolo?") },
+            text = { Text("“${t.nome}” verrà tolto dalla tua lista. Non si potrà annullare.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        titoli.removeAll { it.id == t.id }
+                        salvaTutto()
+                        daEliminare = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colori.error)
+                ) { Text("Elimina", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { daEliminare = null }) { Text("Annulla", fontWeight = FontWeight.Bold) }
+            }
+        )
     }
 
     if (controllando) {
@@ -1485,6 +1517,78 @@ private fun Piattaforma(nome: String) {
         }
         Spacer(Modifier.width(8.dp))
         Text(nome, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+// ---------- Avviso con "Annulla" ----------
+
+/** Avviso mostrato dopo "segna come visto": azione in grassetto, titolo sotto, pulsante Annulla. */
+private class AvvisoAnnulla(val azioneFatta: String, val nome: String) : SnackbarVisuals {
+    override val message = "$azioneFatta: $nome"
+    override val actionLabel = "Annulla"
+    override val withDismissAction = false
+    override val duration = SnackbarDuration.Indefinite   // lo chiudiamo noi dopo 5 secondi
+}
+
+@Composable
+private fun SchedaAvviso(avviso: AvvisoAnnulla, dati: SnackbarData) {
+    val colori = MaterialTheme.colorScheme
+    val tempo = remember(dati) { Animatable(1f) }
+    LaunchedEffect(dati) {
+        tempo.animateTo(0f, tween(durationMillis = 5000, easing = LinearEasing))
+        dati.dismiss()
+    }
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = colori.surface,
+        border = BorderStroke(1.dp, colori.outlineVariant),
+        shadowElevation = 10.dp,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth()
+    ) {
+        Box {
+            Row(
+                Modifier.padding(start = 12.dp, end = 10.dp, top = 12.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF23877C)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(avviso.azioneFatta, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colori.onSurface)
+                    Text(
+                        avviso.nome,
+                        fontSize = 13.sp,
+                        color = colori.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Annulla",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = colori.primary,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colori.primaryContainer)
+                        .clickable { dati.performAction() }
+                        .padding(horizontal = 16.dp, vertical = 9.dp)
+                )
+            }
+            // Barra che si accorcia nei 5 secondi in cui si può annullare
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth(tempo.value)
+                    .height(3.dp)
+                    .background(colori.primary.copy(alpha = 0.6f))
+            )
+        }
     }
 }
 
